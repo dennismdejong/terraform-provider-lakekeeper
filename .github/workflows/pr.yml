@@ -1,10 +1,11 @@
 name: Pull Request
 
-# pull_request_target gives fork PRs a token that can comment and label.
-# This workflow never checks out or runs code from the pull request; it
-# only reads the PR title from the event payload.
-on: # zizmor: ignore[dangerous-triggers]
-  pull_request_target:
+# pull_request runs from the PR merge commit, so fork PRs get a read-only
+# GITHUB_TOKEN and no secrets. The title check runs for every PR; the comment
+# and label steps below only run for branches in this repository, which do
+# get a token that can write.
+on:
+  pull_request:
     types:
       - opened
       - edited
@@ -47,7 +48,7 @@ jobs:
             test
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.lint.outcome == 'failure'
+        if: steps.lint.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
         with:
           header: pr-title
           recreate: true
@@ -69,7 +70,7 @@ jobs:
             Allowed types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`.
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.lint.outcome == 'success'
+        if: steps.lint.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
         with:
           header: pr-title
           delete: true
@@ -90,7 +91,7 @@ jobs:
           fi
 
       - name: Add breaking-change label
-        if: steps.breaking.outputs.breaking == 'true'
+        if: steps.breaking.outputs.breaking == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -98,7 +99,7 @@ jobs:
         run: gh pr edit "$PR_NUMBER" --add-label breaking-change
 
       - name: Remove breaking-change label
-        if: steps.breaking.outputs.breaking == 'false' && contains(github.event.pull_request.labels.*.name, 'breaking-change')
+        if: steps.breaking.outputs.breaking == 'false' && contains(github.event.pull_request.labels.*.name, 'breaking-change') && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -106,7 +107,7 @@ jobs:
         run: gh pr edit "$PR_NUMBER" --remove-label breaking-change
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.breaking.outputs.breaking == 'true'
+        if: steps.breaking.outputs.breaking == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         with:
           header: breaking-change
           recreate: true
@@ -119,7 +120,7 @@ jobs:
             - [ ] the PR body describes who is affected and how to migrate
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.breaking.outputs.breaking == 'false'
+        if: steps.breaking.outputs.breaking == 'false' && github.event.pull_request.head.repo.full_name == github.repository
         with:
           header: breaking-change
           delete: true
