@@ -3,14 +3,14 @@
   "diagram_type": "dataflow",
   "meta": {
     "title": "Warehouse module: terraform-provider-lakekeeper",
-    "output": ".archify/dataflow-warehouse-module-20261124-160611/warehouse-module.html",
+    "output": ".archify/dataflow-warehouse-module-20261205-143111/warehouse-module.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "2b9a53fd9886cbeb15c9616c1a573649005c3bfb"
+      "revision": "a1826db53db8a37ef9ed40f86de8286f721c466b"
     },
     "legend": {
       "entries": {
@@ -49,13 +49,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 61,
-          "end_line": 82
+          "line": 60,
+          "end_line": 88
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 219,
-          "end_line": 312
+          "line": 231,
+          "end_line": 288
         }
       ]
     },
@@ -70,13 +70,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 166,
-          "end_line": 188
+          "line": 177,
+          "end_line": 207
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 153,
-          "end_line": 155
+          "line": 165,
+          "end_line": 167
         }
       ]
     },
@@ -91,13 +91,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 156,
-          "end_line": 162
+          "line": 165,
+          "end_line": 174
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 190,
-          "end_line": 215
+          "line": 203,
+          "end_line": 227
         }
       ]
     },
@@ -128,8 +128,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 24,
-          "end_line": 35
+          "line": 25,
+          "end_line": 36
         }
       ]
     },
@@ -154,8 +154,8 @@
         },
         {
           "path": "internal/provider/warehouse/storage_profile_schema.go",
-          "line": 21,
-          "end_line": 26
+          "line": 22,
+          "end_line": 27
         }
       ]
     },
@@ -170,18 +170,18 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 89,
-          "end_line": 120
+          "line": 126,
+          "end_line": 152
         },
         {
-          "path": "internal/provider/warehouse/storage_profile.go",
-          "line": 197,
-          "end_line": 203
+          "path": "internal/provider/warehouse/warehouse.go",
+          "line": 160,
+          "end_line": 198
         },
         {
           "path": "internal/provider/warehouse/storage_credential.go",
-          "line": 12,
-          "end_line": 16
+          "line": 11,
+          "end_line": 18
         }
       ]
     },
@@ -196,8 +196,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 89,
-          "end_line": 133
+          "line": 160,
+          "end_line": 198
         }
       ]
     },
@@ -212,8 +212,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 135,
-          "end_line": 154
+          "line": 203,
+          "end_line": 219
         },
         {
           "path": "internal/provider/warehouse/storage_profile.go",
@@ -233,8 +233,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 50,
-          "end_line": 87
+          "line": 51,
+          "end_line": 88
         }
       ]
     },
@@ -254,8 +254,8 @@
         },
         {
           "path": "internal/provider/warehouse/storage_profile.go",
-          "line": 373,
-          "end_line": 438
+          "line": 404,
+          "end_line": 467
         }
       ]
     },
@@ -270,8 +270,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 194,
-          "end_line": 230
+          "line": 259,
+          "end_line": 295
         },
         {
           "path": "internal/provider/warehouse/delete_profile.go",
@@ -291,8 +291,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 156,
-          "end_line": 192
+          "line": 230,
+          "end_line": 257
         }
       ]
     },
