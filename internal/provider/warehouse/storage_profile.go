@@ -30,6 +30,8 @@ type (
 	storageProfile interface {
 		credentialToAPI() (api.StorageCredential, error)
 		addCredential(storageCredential) error
+		// withCredential returns a copy of the profile holding credential.
+		withCredential(storageCredential) (storageProfile, error)
 		credential() (storageCredential, error)
 		toAPI() (api.StorageProfile, error)
 		isEmpty() bool
@@ -202,6 +204,15 @@ func (m *S3StorageProfileModel) credential() (storageCredential, error) {
 	return onlyOneStorageCredential(m.Credential.AccessKey, m.Credential.AWSSystemIdentity, m.Credential.CloudflareR2)
 }
 
+func (m *S3StorageProfileModel) withCredential(c storageCredential) (storageProfile, error) {
+	copied := *m
+	copied.Credential = nil
+	if err := copied.addCredential(c); err != nil {
+		return nil, err
+	}
+	return &copied, nil
+}
+
 func (m *ADLSStorageProfileModel) toAPI() (api.StorageProfile, error) {
 	if m.AccountName.IsNull() || m.AccountName.IsUnknown() {
 		return nil, errors.New("account_name is required")
@@ -263,6 +274,15 @@ func (m *GCSStorageProfileModel) credential() (storageCredential, error) {
 	return onlyOneStorageCredential(m.Credential.ServiceAccountKey, m.Credential.SystemIdentity)
 }
 
+func (m *GCSStorageProfileModel) withCredential(c storageCredential) (storageProfile, error) {
+	copied := *m
+	copied.Credential = nil
+	if err := copied.addCredential(c); err != nil {
+		return nil, err
+	}
+	return &copied, nil
+}
+
 func (m *GCSStorageProfileModel) toAPI() (api.StorageProfile, error) {
 	if m.Bucket.IsNull() || m.Bucket.IsUnknown() {
 		return nil, errors.New("bucket is required")
@@ -314,6 +334,15 @@ func (m *ADLSStorageProfileModel) credential() (storageCredential, error) {
 	}
 
 	return onlyOneStorageCredential(m.Credential.ClientCredentials, m.Credential.SharedAccessKey, m.Credential.SystemIdentity)
+}
+
+func (m *ADLSStorageProfileModel) withCredential(c storageCredential) (storageProfile, error) {
+	copied := *m
+	copied.Credential = nil
+	if err := copied.addCredential(c); err != nil {
+		return nil, err
+	}
+	return &copied, nil
 }
 
 func (*S3StorageProfileModel) kind() string   { return "s3" }

@@ -7,7 +7,8 @@
 //
 //   - ResourceSchema and DataSourceSchema;
 //   - ResourceModel and DataSourceModel;
-//   - ResourceModel.WarehouseRequest, Refresh and DataSourceModelFromAPI.
+//   - ResourceModel.WarehouseRequest, ResourceModel.WithWriteOnly, Refresh and
+//     DataSourceModelFromAPI.
 //
 // Conversions return Go errors, never framework diagnostics.
 package warehouse
@@ -84,6 +85,70 @@ func (m ResourceModel) WarehouseRequest() (*api.CreateWarehouseRequest, error) {
 	req.DeleteProfile = deleteProfile
 
 	return &req, nil
+}
+
+// writeOnlyCredentials returns the plan's storage profile and both credentials
+// when plan and config select the same profile and each holds exactly one
+// credential. It returns ok false otherwise, leaving the problem for
+// WarehouseRequest to report.
+func writeOnlyCredentials(plan, config ResourceModel) (storageProfile, storageCredential, storageCredential, bool) {
+	if plan.StorageProfile == nil || config.StorageProfile == nil {
+		return nil, nil, nil, false
+	}
+
+	planProfile, err := plan.StorageProfile.selected()
+	if err != nil {
+		return nil, nil, nil, false
+	}
+
+	configProfile, err := config.StorageProfile.selected()
+	if err != nil {
+		return nil, nil, nil, false
+	}
+
+	if planProfile.kind() != configProfile.kind() {
+		return nil, nil, nil, false
+	}
+
+	planCredential, err := planProfile.credential()
+	if err != nil {
+		return nil, nil, nil, false
+	}
+
+	configCredential, err := configProfile.credential()
+	if err != nil {
+		return nil, nil, nil, false
+	}
+
+	return planProfile, planCredential, configCredential, true
+}
+
+// WithWriteOnly returns m with the write-only credential values taken from
+// config. Write-only attributes are always null in the plan and state, so the
+// plan cannot supply them; config is the only place they exist. Regular
+// credential values are kept from m, the plan.
+//
+// Call it before WarehouseRequest in Create and Update. A model whose storage
+// profile or credential is missing, duplicated or of another type is returned
+// unchanged, so WarehouseRequest reports the underlying problem.
+func (m ResourceModel) WithWriteOnly(config ResourceModel) (ResourceModel, error) {
+	planProfile, planCredential, configCredential, ok := writeOnlyCredentials(m, config)
+	if !ok {
+		return m, nil
+	}
+
+	credential, err := planCredential.withWriteOnly(configCredential)
+	if err != nil {
+		return ResourceModel{}, err
+	}
+
+	profile, err := planProfile.withCredential(credential)
+	if err != nil {
+		return ResourceModel{}, err
+	}
+
+	m.StorageProfile = profile.resourceModel()
+	return m, nil
 }
 
 // Refresh builds the resource model from the warehouse returned by the

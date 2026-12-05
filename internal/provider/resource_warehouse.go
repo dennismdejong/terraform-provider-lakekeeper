@@ -58,7 +58,7 @@ func (r *lakekeeperWarehouseResource) Configure(ctx context.Context, req resourc
 
 // Create creates a new upstream resources and adds it into the Terraform state.
 func (r *lakekeeperWarehouseResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var state warehouse.ResourceModel
+	var state, config warehouse.ResourceModel
 	var plan types.Object
 
 	// Read Terraform plan data into the model
@@ -75,7 +75,19 @@ func (r *lakekeeperWarehouseResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	opts, err := state.WarehouseRequest()
+	// Write-only attributes are null in the plan; read them from the config.
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request, err := state.WithWriteOnly(config)
+	if err != nil {
+		resp.Diagnostics.AddError("Error decoding config to model", fmt.Sprintf("Incorrect Warehouse creation request, %v", err))
+		return
+	}
+
+	opts, err := request.WarehouseRequest()
 	if err != nil {
 		resp.Diagnostics.AddError("Error decoding state to model", fmt.Sprintf("Incorrect Warehouse creation request, %v", err))
 		return
@@ -217,12 +229,18 @@ func (r *lakekeeperWarehouseResource) Read(ctx context.Context, req resource.Rea
 
 // Updates updates the resource in-place.
 func (r *lakekeeperWarehouseResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state warehouse.ResourceModel
+	var plan, state, config warehouse.ResourceModel
 
 	// Read Terraform plan data into the model
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Write-only attributes are null in the plan; read them from the config.
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -261,7 +279,13 @@ func (r *lakekeeperWarehouseResource) Update(ctx context.Context, req resource.U
 		}
 	}
 
-	opts, err := plan.WarehouseRequest()
+	request, err := plan.WithWriteOnly(config)
+	if err != nil {
+		resp.Diagnostics.AddError("Error decoding config to model", fmt.Sprintf("Incorrect Warehouse update request, %v", err))
+		return
+	}
+
+	opts, err := request.WarehouseRequest()
 	if err != nil {
 		resp.Diagnostics.AddError("Error decoding plan to model", fmt.Sprintf("Incorrect Warehouse update request, %v", err))
 		return

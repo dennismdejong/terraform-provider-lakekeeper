@@ -168,6 +168,199 @@ func TestWarehouseRequest_StorageProfileAndCredential(t *testing.T) {
 	}
 }
 
+func TestWarehouseRequest_WriteOnlyCredentials(t *testing.T) {
+	tests := []struct {
+		name        string
+		profile     *warehouse.StorageProfileModel
+		wantProfile api.StorageProfile
+		wantCred    api.StorageCredential
+	}{
+		{
+			name: "s3 access key",
+			profile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+				AccessKeyIDWO:       types.StringValue("id"),
+				SecretAccessKeyWO:   types.StringValue("secret"),
+				ExternalIDWO:        types.StringValue("ext"),
+				CredentialWOVersion: types.Int64Value(2),
+			}}),
+			wantProfile: wantS3Profile,
+			wantCred:    &api.S3AccessKeyCredential{AccessKeyID: "id", SecretAccessKey: "secret", ExternalID: new("ext")},
+		},
+		{
+			name: "s3 cloudflare r2",
+			profile: s3Profile(&warehouse.S3CredentialWrapper{CloudflareR2: &warehouse.CloudflareR2CredsModel{
+				AccessKeyIDWO:     types.StringValue("id"),
+				SecretAccessKeyWO: types.StringValue("secret"),
+				AccountIDWO:       types.StringValue("account"),
+				TokenWO:           types.StringValue("token"),
+			}}),
+			wantProfile: wantS3Profile,
+			wantCred:    &api.CloudflareR2Credential{AccessKeyID: "id", SecretAccessKey: "secret", AccountID: "account", Token: "token"},
+		},
+		{
+			name: "s3 aws system identity",
+			profile: s3Profile(&warehouse.S3CredentialWrapper{AWSSystemIdentity: &warehouse.AWSSystemIdentityCredsModel{
+				ExternalIDWO: types.StringValue("ext"),
+			}}),
+			wantProfile: wantS3Profile,
+			wantCred:    &api.S3SystemIdentityCredential{ExternalID: "ext"},
+		},
+		{
+			name: "adls shared access key",
+			profile: adlsProfile(&warehouse.ADLSCredentialWrapper{SharedAccessKey: &warehouse.AZSharedAccessKeyCredsModel{
+				KeyWO: types.StringValue("key"),
+			}}),
+			wantProfile: wantADLSProfile,
+			wantCred:    &api.AzureSharedAccessKeyCredential{Key: "key"},
+		},
+		{
+			name: "adls client credentials",
+			profile: adlsProfile(&warehouse.ADLSCredentialWrapper{ClientCredentials: &warehouse.AZClientCredentialsCredsModel{
+				ClientIDWO:     types.StringValue("client"),
+				ClientSecretWO: types.StringValue("secret"),
+				TenantIDWO:     types.StringValue("tenant"),
+			}}),
+			wantProfile: wantADLSProfile,
+			wantCred:    &api.AzureClientCredentials{ClientID: "client", ClientSecret: "secret", TenantID: "tenant"},
+		},
+		{
+			name: "gcs service account key",
+			profile: gcsProfile(&warehouse.GCSCredentialWrapper{ServiceAccountKey: &warehouse.GCSServiceAccountKeyCredsModel{
+				KeyWO: types.StringValue(gcsKeyJSON),
+			}}),
+			wantProfile: wantGCSProfile,
+			wantCred: &api.GCSServiceAccountKeyCredential{Key: api.GCSServiceKey{
+				Type: "service_account", ProjectID: "p", ClientEmail: "e@p.iam.gserviceaccount.com",
+			}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := warehouse.ResourceModel{Name: types.StringValue("wh"), StorageProfile: tt.profile}
+
+			got, err := m.WarehouseRequest()
+			if err != nil {
+				t.Fatalf("WarehouseRequest: %v", err)
+			}
+
+			want := &api.CreateWarehouseRequest{
+				Name:              "wh",
+				StorageProfile:    tt.wantProfile,
+				StorageCredential: tt.wantCred,
+				DeleteProfile:     &api.DeleteProfile{Type: api.DeleteProfileTypeHard},
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got  %#v\nwant %#v", got, want)
+			}
+		})
+	}
+}
+
+func TestWarehouseRequest_WriteOnlyConflicts(t *testing.T) {
+	tests := []struct {
+		name    string
+		profile *warehouse.StorageProfileModel
+		wantErr string
+	}{
+		{
+			name: "required secret in both forms",
+			profile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+				AccessKeyID: types.StringValue("id"), AccessKeyIDWO: types.StringValue("id-wo"),
+				SecretAccessKey: types.StringValue("secret"),
+			}}),
+			wantErr: "only one of access_key_id and access_key_id_wo may be set",
+		},
+		{
+			name: "optional secret in both forms",
+			profile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+				AccessKeyID: types.StringValue("id"), SecretAccessKey: types.StringValue("secret"),
+				ExternalID: types.StringValue("ext"), ExternalIDWO: types.StringValue("ext-wo"),
+			}}),
+			wantErr: "only one of external_id and external_id_wo may be set",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := warehouse.ResourceModel{Name: types.StringValue("wh"), StorageProfile: tt.profile}
+
+			_, err := m.WarehouseRequest()
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error %v does not contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestResourceModel_WithWriteOnlyMergesConfig(t *testing.T) {
+	plan := warehouse.ResourceModel{
+		Name: types.StringValue("wh"),
+		StorageProfile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+			AccessKeyID:     types.StringNull(),
+			SecretAccessKey: types.StringNull(),
+			ExternalID:      types.StringNull(),
+		}}),
+	}
+	config := warehouse.ResourceModel{
+		StorageProfile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+			AccessKeyIDWO:       types.StringValue("wo-id"),
+			SecretAccessKeyWO:   types.StringValue("wo-secret"),
+			ExternalIDWO:        types.StringValue("wo-ext"),
+			CredentialWOVersion: types.Int64Value(2),
+		}}),
+	}
+
+	merged, err := plan.WithWriteOnly(config)
+	if err != nil {
+		t.Fatalf("WithWriteOnly: %v", err)
+	}
+
+	got, err := merged.WarehouseRequest()
+	if err != nil {
+		t.Fatalf("WarehouseRequest: %v", err)
+	}
+
+	wantCredential := &api.S3AccessKeyCredential{
+		AccessKeyID:     "wo-id",
+		SecretAccessKey: "wo-secret",
+		ExternalID:      new("wo-ext"),
+	}
+	if !reflect.DeepEqual(got.StorageCredential, wantCredential) {
+		t.Errorf("credential: got %#v, want %#v", got.StorageCredential, wantCredential)
+	}
+
+	// The plan is left untouched: write-only values must never reach state.
+	plain := plan.StorageProfile.S3.Credential.AccessKey
+	if !plain.SecretAccessKeyWO.IsNull() || !plain.ExternalIDWO.IsNull() {
+		t.Errorf("plan was modified: %#v", plain)
+	}
+}
+
+func TestResourceModel_WithWriteOnlyRejectsConflict(t *testing.T) {
+	plan := warehouse.ResourceModel{
+		Name: types.StringValue("wh"),
+		StorageProfile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+			AccessKeyID:     types.StringValue("plan-id"),
+			SecretAccessKey: types.StringValue("plan-secret"),
+		}}),
+	}
+	config := warehouse.ResourceModel{
+		StorageProfile: s3Profile(&warehouse.S3CredentialWrapper{AccessKey: &warehouse.S3AccessKeyCredsModel{
+			AccessKeyIDWO:     types.StringValue("wo-id"),
+			SecretAccessKeyWO: types.StringValue("wo-secret"),
+		}}),
+	}
+
+	merged, err := plan.WithWriteOnly(config)
+	if err != nil {
+		t.Fatalf("WithWriteOnly: %v", err)
+	}
+	if _, err := merged.WarehouseRequest(); err == nil || !strings.Contains(err.Error(), "only one of access_key_id and access_key_id_wo") {
+		t.Fatalf("error %v does not report the plain/write-only conflict", err)
+	}
+}
+
 func TestWarehouseRequest_DeleteProfile(t *testing.T) {
 	tests := []struct {
 		name  string

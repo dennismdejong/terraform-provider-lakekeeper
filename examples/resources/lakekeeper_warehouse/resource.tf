@@ -27,6 +27,33 @@ resource "lakekeeper_warehouse" "aws" {
   }
 }
 
+# Create a warehouse whose S3 credentials stay out of Terraform state.
+# Write-only attributes require Terraform 1.11 or later and accept values from
+# ephemeral resources. Increment credential_wo_version whenever a write-only
+# secret changes, so Terraform sends the new value to Lakekeeper.
+ephemeral "vault_kv_secret_v2" "s3_creds" {
+  mount = "secret"
+  name  = "lakekeeper/s3"
+}
+
+resource "lakekeeper_warehouse" "aws_ephemeral" {
+  project_id = lakekeeper_project.bi.id
+  name       = "aws-ephemeral"
+  storage_profile = {
+    s3 = {
+      region = "us-east-1"
+      bucket = "mybucket"
+      credential = {
+        access_key = {
+          access_key_id_wo      = ephemeral.vault_kv_secret_v2.s3_creds.data["access_key_id"]
+          secret_access_key_wo  = ephemeral.vault_kv_secret_v2.s3_creds.data["secret_access_key"]
+          credential_wo_version = 1
+        }
+      }
+    }
+  }
+}
+
 # Create a warehouse: GCS with Service Account Key
 resource "lakekeeper_warehouse" "gcs" {
   project_id     = lakekeeper_project.bi.id

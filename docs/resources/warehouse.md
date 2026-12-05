@@ -45,6 +45,33 @@ resource "lakekeeper_warehouse" "aws" {
   }
 }
 
+# Create a warehouse whose S3 credentials stay out of Terraform state.
+# Write-only attributes require Terraform 1.11 or later and accept values from
+# ephemeral resources. Increment credential_wo_version whenever a write-only
+# secret changes, so Terraform sends the new value to Lakekeeper.
+ephemeral "vault_kv_secret_v2" "s3_creds" {
+  mount = "secret"
+  name  = "lakekeeper/s3"
+}
+
+resource "lakekeeper_warehouse" "aws_ephemeral" {
+  project_id = lakekeeper_project.bi.id
+  name       = "aws-ephemeral"
+  storage_profile = {
+    s3 = {
+      region = "us-east-1"
+      bucket = "mybucket"
+      credential = {
+        access_key = {
+          access_key_id_wo      = ephemeral.vault_kv_secret_v2.s3_creds.data["access_key_id"]
+          secret_access_key_wo  = ephemeral.vault_kv_secret_v2.s3_creds.data["secret_access_key"]
+          credential_wo_version = 1
+        }
+      }
+    }
+  }
+}
+
 # Create a warehouse: GCS with Service Account Key
 resource "lakekeeper_warehouse" "gcs" {
   project_id     = lakekeeper_project.bi.id
@@ -154,19 +181,25 @@ Read-Only:
 <a id="nestedatt--storage_profile--adls--credential--client_credentials"></a>
 ### Nested Schema for `storage_profile.adls.credential.client_credentials`
 
-Required:
+Optional:
 
-- `client_id` (String, Sensitive)
-- `client_secret` (String, Sensitive)
-- `tenant_id` (String, Sensitive)
+- `client_id` (String, Sensitive) The client ID. Exactly one of `client_id` and `client_id_wo` must be set.
+- `client_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `client_id`, for values from ephemeral resources. Exactly one of `client_id` and `client_id_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `client_secret` (String, Sensitive) The client secret. Exactly one of `client_secret` and `client_secret_wo` must be set.
+- `client_secret_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `client_secret`, for values from ephemeral resources. Exactly one of `client_secret` and `client_secret_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `tenant_id` (String, Sensitive) The tenant ID. Exactly one of `tenant_id` and `tenant_id_wo` must be set.
+- `tenant_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `tenant_id`, for values from ephemeral resources. Exactly one of `tenant_id` and `tenant_id_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 <a id="nestedatt--storage_profile--adls--credential--shared_access_key"></a>
 ### Nested Schema for `storage_profile.adls.credential.shared_access_key`
 
-Required:
+Optional:
 
-- `key` (String, Sensitive) The shared access key. Required for `azure-shared-access-key` credentials.
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `key` (String, Sensitive) The shared access key. Required for `azure-shared-access-key` credentials. Exactly one of `key` and `key_wo` must be set.
+- `key_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `key`, for values from ephemeral resources. Exactly one of `key` and `key_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 
@@ -202,9 +235,11 @@ Read-Only:
 <a id="nestedatt--storage_profile--gcs--credential--service_account_key"></a>
 ### Nested Schema for `storage_profile.gcs.credential.service_account_key`
 
-Required:
+Optional:
 
-- `key` (String, Sensitive) Required for `service-account-key` credentials.
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `key` (String, Sensitive) Required for `service-account-key` credentials. Exactly one of `key` and `key_wo` must be set.
+- `key_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `key`, for values from ephemeral resources. Exactly one of `key` and `key_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 
@@ -245,33 +280,41 @@ Optional:
 <a id="nestedatt--storage_profile--s3--credential--access_key"></a>
 ### Nested Schema for `storage_profile.s3.credential.access_key`
 
-Required:
-
-- `access_key_id` (String, Sensitive) The access key ID. Required for `aws-access-key` credentials.
-- `secret_access_key` (String, Sensitive) The secret access key. Required for `aws-access-key` credentials.
-
 Optional:
 
-- `external_id` (String, Sensitive) The external ID.
+- `access_key_id` (String, Sensitive) The access key ID. Required for `aws-access-key` credentials. Exactly one of `access_key_id` and `access_key_id_wo` must be set.
+- `access_key_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `access_key_id`, for values from ephemeral resources. Exactly one of `access_key_id` and `access_key_id_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `external_id` (String, Sensitive) The external ID. Conflicts with `external_id_wo`.
+- `external_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `external_id`, for values from ephemeral resources. Conflicts with `external_id`. Increment `credential_wo_version` when the value changes.
+- `secret_access_key` (String, Sensitive) The secret access key. Required for `aws-access-key` credentials. Exactly one of `secret_access_key` and `secret_access_key_wo` must be set.
+- `secret_access_key_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `secret_access_key`, for values from ephemeral resources. Exactly one of `secret_access_key` and `secret_access_key_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 <a id="nestedatt--storage_profile--s3--credential--aws_system_identity"></a>
 ### Nested Schema for `storage_profile.s3.credential.aws_system_identity`
 
-Required:
+Optional:
 
-- `external_id` (String, Sensitive) Required for `aws-system-identity` credentials
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `external_id` (String, Sensitive) Required for `aws-system-identity` credentials Exactly one of `external_id` and `external_id_wo` must be set.
+- `external_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `external_id`, for values from ephemeral resources. Exactly one of `external_id` and `external_id_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 <a id="nestedatt--storage_profile--s3--credential--cloudflare_r2"></a>
 ### Nested Schema for `storage_profile.s3.credential.cloudflare_r2`
 
-Required:
+Optional:
 
-- `access_key_id` (String, Sensitive) Access key ID used for IO operations of Lakekeeper
-- `account_id` (String, Sensitive) Cloudflare account ID, used to determine the temporary credentials
-- `secret_access_key` (String, Sensitive) Secret key associated with the access key ID
-- `token` (String, Sensitive) Token associated with the access key ID
+- `access_key_id` (String, Sensitive) Access key ID used for IO operations of Lakekeeper Exactly one of `access_key_id` and `access_key_id_wo` must be set.
+- `access_key_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `access_key_id`, for values from ephemeral resources. Exactly one of `access_key_id` and `access_key_id_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `account_id` (String, Sensitive) Cloudflare account ID, used to determine the temporary credentials Exactly one of `account_id` and `account_id_wo` must be set.
+- `account_id_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `account_id`, for values from ephemeral resources. Exactly one of `account_id` and `account_id_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `credential_wo_version` (Number) Version trigger for the write-only attributes in this credential block. Write-only values are never stored in state, so Terraform cannot detect a rotated secret on its own; increment this value after rotating one to send the new value to Lakekeeper. It may be omitted when no write-only attribute is used. Any Update that changes another field also re-sends the current write-only value, even when this version is unchanged. After importing a warehouse, set this value (and the write-only attributes) so the first apply sends the credential.
+- `secret_access_key` (String, Sensitive) Secret key associated with the access key ID Exactly one of `secret_access_key` and `secret_access_key_wo` must be set.
+- `secret_access_key_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `secret_access_key`, for values from ephemeral resources. Exactly one of `secret_access_key` and `secret_access_key_wo` must be set. Increment `credential_wo_version` when the value changes.
+- `token` (String, Sensitive) Token associated with the access key ID Exactly one of `token` and `token_wo` must be set.
+- `token_wo` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only version of `token`, for values from ephemeral resources. Exactly one of `token` and `token_wo` must be set. Increment `credential_wo_version` when the value changes.
 
 
 

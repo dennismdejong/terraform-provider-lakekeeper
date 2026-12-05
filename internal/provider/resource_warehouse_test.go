@@ -752,6 +752,101 @@ func TestAccLakekeeperWarehouse_protectedBlocksDestroy(t *testing.T) {
 	})
 }
 
+func TestAccLakekeeperWarehouse_writeOnlyCredentials(t *testing.T) {
+	rName := acctest.RandString(8)
+
+	project := testutil.CreateProject(t)
+
+	config := func(name, secret string, version int, protected bool) string {
+		return fmt.Sprintf(`
+		resource "lakekeeper_warehouse" "wo" {
+			name       = "%s"
+			project_id = "%s"
+			protected  = %t
+			storage_profile = {
+				s3 = {
+					bucket   = "testacc"
+					endpoint = "http://objectstore:9000/"
+					region   = "eu-west-1"
+					sts_enabled = false
+					remote_signing_url_style = "path"
+					key_prefix = "%s"
+					credential = {
+						access_key = {
+							access_key_id_wo     = "testacc-access-key"
+							secret_access_key_wo = "%s"
+							credential_wo_version = %d
+						}
+					}
+				}
+			}
+		}
+		`, name, project.ID, protected, name, secret, version)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config(rName, "testacc-secret-key", 1, false),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("lakekeeper_warehouse.wo", "id"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.credential_wo_version", "1"),
+					// Write-only values are never stored in the plan or state.
+					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.access_key_id_wo"),
+					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.secret_access_key_wo"),
+					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.access_key_id"),
+					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.secret_access_key"),
+				),
+			},
+			{
+				// An update that changes another field still reads the
+				// write-only secret from config; otherwise WarehouseRequest
+				// would return "access_key_id is required".
+				Config: config(rName, "testacc-secret-key", 1, true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_warehouse.wo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "protected", "true"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.credential_wo_version", "1"),
+				),
+			},
+			{
+				Config:      config(rName, "testacc-secret-key", 0, true),
+				ExpectError: regexp.MustCompile(`at least 1`),
+			},
+			{
+				ResourceName:            "lakekeeper_warehouse.wo",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"storage_profile.s3.credential"},
+			},
+			{
+				// The local stack sets LAKEKEEPER__SKIP_STORAGE_VALIDATION, so
+				// this step proves the provider sent a new credential on Update;
+				// it cannot prove RustFS accepts it.
+				// TestResourceModel_WithWriteOnlyMergesConfig covers the request
+				// payload.
+				Config: config(rName, "testacc-secret-key-1", 2, false),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_warehouse.wo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "protected", "false"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.credential_wo_version", "2"),
+					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.secret_access_key_wo"),
+				),
+			},
+		},
+	})
+}
+
 func testAccCheckLakekeeperWarehouseDestroy(s *terraform.State) error {
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "lakekeeper_warehouse" {
