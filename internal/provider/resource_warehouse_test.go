@@ -827,8 +827,8 @@ func TestAccLakekeeperWarehouse_writeOnlyCredentials(t *testing.T) {
 			},
 			{
 				// The local stack sets LAKEKEEPER__SKIP_STORAGE_VALIDATION, so
-				// this step proves the provider sent a new credential on Update;
-				// it cannot prove RustFS accepts it.
+				// this step proves that a version bump triggers an Update; it
+				// does not prove the provider sent a new credential.
 				// TestResourceModel_WithWriteOnlyMergesConfig covers the request
 				// payload.
 				Config: config(rName, "testacc-secret-key-1", 2, false),
