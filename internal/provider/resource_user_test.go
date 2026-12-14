@@ -214,6 +214,41 @@ func TestAccLakekeeperUser_idChangeReplaces(t *testing.T) {
 	})
 }
 
+// Lakekeeper keeps a deleted user's row as a tombstone, so creating the same
+// ID again answers 409 while Get answers 404. Applying after a delete must
+// revive the user instead of failing.
+func TestAccLakekeeperUser_recreateAfterDelete(t *testing.T) {
+	rID := acctest.RandomWithPrefix("oidc~")
+	rName := acctest.RandString(8)
+
+	config := fmt.Sprintf(`
+	resource "lakekeeper_user" "foo" {
+	  id        = "%s"
+	  name      = "%s"
+	  user_type = "human"
+	}
+	`, rID, rName)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperUserDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+			},
+			{
+				PreConfig: func() {
+					if err := testutil.TestLakekeeperClient.DeleteUser(context.Background(), rID); err != nil {
+						t.Fatalf("deleting the user outside Terraform: %v", err)
+					}
+				},
+				Config: config,
+				Check:  resource.TestCheckResourceAttr("lakekeeper_user.foo", "id", rID),
+			},
+		},
+	})
+}
+
 func testAccCheckLakekeeperUserDestroy(s *terraform.State) error {
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "lakekeeper_user" {

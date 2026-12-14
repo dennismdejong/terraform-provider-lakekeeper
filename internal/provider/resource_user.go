@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -133,7 +134,7 @@ func (r *lakekeeperUserResource) Create(ctx context.Context, req resource.Create
 		provision.UserType = userType
 	}
 
-	user, err := r.client.ProvisionUser(ctx, provision)
+	user, err := r.provisionUser(ctx, provision)
 	if err != nil {
 		resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to create user %s, %v", state.ID.ValueString(), err))
 		return
@@ -269,4 +270,24 @@ func (r *lakekeeperUserResource) Delete(ctx context.Context, req resource.Delete
 // ImportState imports the resource into the Terraform state.
 func (r *lakekeeperUserResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// provisionUser creates a user. Create passes UpdateIfExists false instead of
+// adopting a live user it does not manage. Lakekeeper keeps a deleted user's
+// row as a tombstone, though, and answers that request with 409 while Get
+// reports the user as 404. In that case the tombstone is revived.
+func (r *lakekeeperUserResource) provisionUser(ctx context.Context, req api.ProvisionUserRequest) (*api.User, error) {
+	user, err := r.client.ProvisionUser(ctx, req)
+	if err == nil || api.StatusCode(err) != http.StatusConflict || req.ID == nil {
+		return user, err
+	}
+
+	// A 409 means a row with this ID exists, visible or not. Only a 404 keeps
+	// it from being a live user, which stays a conflict.
+	if _, getErr := r.client.GetUser(ctx, *req.ID); !api.IsNotFound(getErr) {
+		return nil, err
+	}
+
+	req.UpdateIfExists = true
+	return r.client.ProvisionUser(ctx, req)
 }
