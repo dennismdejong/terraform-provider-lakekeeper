@@ -114,18 +114,21 @@ Lakekeeper must be configured to accept Kubernetes service account tokens: set `
 
 ### Parameter Details
 
-| Parameter                       | Description                                                                                             | Default Value                                                        |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `endpoint`                      | The URL of the Lakekeeper API                                                                           |                                                                      |
-| `auth_method`                   | Authentication method: `oidc`, `token` or `kubernetes`                                                  | `oidc`                                                               |
-| `auth_url`                      | The OIDC token endpoint, used with `auth_method = "oidc"` (typically includes /realms/<realm>/protocol/openid-connect/token for Keycloak) |                                       |
-| `client_id`                     | The OIDC client ID configured in your identity provider, used with `auth_method = "oidc"`               |                                                                      |
-| `client_secret`                 | The corresponding secret for the client, used with `auth_method = "oidc"`                               |                                                                      |
-| `scopes`                        | A list of scopes to request, used with `auth_method = "oidc"`                                           | `["lakekeeper"]`                                                     |
-| `token`                         | The static bearer token, used with `auth_method = "token"`                                              |                                                                      |
-| `k8s_service_account_token_path` | Path to the Kubernetes service account token file, used with `auth_method = "kubernetes"`               | `/var/run/secrets/kubernetes.io/serviceaccount/token`                |
+| Parameter                        | Environment Variable                         | Description                                                                                             | Default Value                                                        |
+| -------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `endpoint`                       | `LAKEKEEPER_ENDPOINT`                        | The URL of the Lakekeeper API                                                                           |                                                                      |
+| `auth_method`                    | `LAKEKEEPER_AUTH_METHOD`                     | Authentication method: `oidc`, `token` or `kubernetes`                                                  | `oidc`                                                               |
+| `auth_url`                       | `LAKEKEEPER_AUTH_URL`                        | The OIDC token endpoint, used with `auth_method = "oidc"` (typically includes /realms/<realm>/protocol/openid-connect/token for Keycloak) |                                       |
+| `client_id`                      | `LAKEKEEPER_CLIENT_ID`                       | The OIDC client ID configured in your identity provider, used with `auth_method = "oidc"`               |                                                                      |
+| `client_secret`                  | `LAKEKEEPER_CLIENT_SECRET`                   | The corresponding secret for the client, used with `auth_method = "oidc"`                               |                                                                      |
+| `scopes`                         | —                                            | A list of scopes to request, used with `auth_method = "oidc"`                                           | `["lakekeeper"]`                                                     |
+| `token`                          | `LAKEKEEPER_TOKEN`                           | The static bearer token, used with `auth_method = "token"`                                              |                                                                      |
+| `k8s_service_account_token_path` | `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH`  | Path to the Kubernetes service account token file, used with `auth_method = "kubernetes"`               | `/var/run/secrets/kubernetes.io/serviceaccount/token`                |
+| `cacert_file`                    | —                                            | CA certificate file used to verify the Lakekeeper instance                                              |                                                                      |
+| `insecure`                       | —                                            | Disable SSL verification of the connection to Lakekeeper                                                | `false`                                                              |
+| `initial_bootstrap`              | —                                            | Try to bootstrap the server first                                                                       | `true`                                                               |
 
-Other parameters are available, you can find them on the provider home page documentation.
+These are all environment variables the provider reads; `scopes`, `cacert_file`, `insecure` and `initial_bootstrap` can only be set in the provider block.
 
 ## Security Tips
 
