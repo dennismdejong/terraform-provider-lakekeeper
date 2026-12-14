@@ -31,6 +31,7 @@ No prerequisite beyond access to a Lakekeeper API endpoint and a configured OIDC
 ```terraform
 provider "lakekeeper" {
   endpoint      = "<lakekeeper_base_url>"
+  auth_method   = "oidc"
   auth_url      = "<token_endpoint>"
   client_id     = "<client_id>"
   client_secret = var.client_secret
@@ -70,7 +71,7 @@ Use a static access token when you already have a token that Lakekeeper accepts,
 
 ```terraform
 provider "lakekeeper" {
-  endpoint    = "<lakekeeper_base_url>"
+  endpoint    = "http://localhost:8181"
   auth_method = "token"
   token       = var.lakekeeper_token
 }
@@ -95,11 +96,11 @@ Use the Kubernetes service account token when Terraform runs inside a Kubernetes
 
 ```terraform
 provider "lakekeeper" {
-  endpoint    = "<lakekeeper_base_url>"
+  endpoint    = "http://localhost:8181"
   auth_method = "kubernetes"
 
-  # Optional; this is the default:
-  # k8s_service_account_token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  # Optional: defaults to the projected service account token path below.
+  k8s_service_account_token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 }
 ```
 

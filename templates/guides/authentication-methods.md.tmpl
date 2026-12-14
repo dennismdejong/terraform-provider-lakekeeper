@@ -31,6 +31,7 @@ No prerequisite beyond access to a Lakekeeper API endpoint and a configured OIDC
 ```terraform
 provider "lakekeeper" {
   endpoint      = "<lakekeeper_base_url>"
+  auth_method   = "oidc"
   auth_url      = "<token_endpoint>"
   client_id     = "<client_id>"
   client_secret = var.client_secret
@@ -68,18 +69,7 @@ When you run Terraform commands, the provider:
 
 Use a static access token when you already have a token that Lakekeeper accepts, for example one issued by the OIDC identity provider Lakekeeper is configured with. The token is sent as-is in the `Authorization: Bearer` header; the provider does not refresh it, so a long-running operation fails once the token expires.
 
-```terraform
-provider "lakekeeper" {
-  endpoint    = "<lakekeeper_base_url>"
-  auth_method = "token"
-  token       = var.lakekeeper_token
-}
-
-variable "lakekeeper_token" {
-  type      = string
-  sensitive = true
-}
-```
+{{tffile "examples/provider/provider_token.tf"}}
 
 Or with environment variables:
 
@@ -93,15 +83,7 @@ Lakekeeper must be configured to accept the token's issuer, audience and signatu
 
 Use the Kubernetes service account token when Terraform runs inside a Kubernetes pod. By default the provider reads the token from the standard projected service account volume and re-reads it on every request, so kubelet's token rotation is picked up without restarting Terraform.
 
-```terraform
-provider "lakekeeper" {
-  endpoint    = "<lakekeeper_base_url>"
-  auth_method = "kubernetes"
-
-  # Optional; this is the default:
-  # k8s_service_account_token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-}
-```
+{{tffile "examples/provider/provider_kubernetes.tf"}}
 
 Or with environment variables:
 
