@@ -106,36 +106,34 @@ func (c *Client) ListNamespaces(ctx context.Context, warehouseID string, parentP
 		q.Set("parent", strings.Join(parentParts, "\x1f"))
 	}
 	q.Set("returnUuids", "true")
-	namespaces := []NamespaceListItem{}
-	seen := map[string]bool{}
-	for {
+	return followPages(op, func(token string) ([]NamespaceListItem, string, error) {
+		if token != "" {
+			q.Set("pageToken", token)
+		}
 		var page struct {
 			Namespaces     [][]string `json:"namespaces"`
 			NamespaceUUIDs []string   `json:"namespace-uuids"`
 			NextPageToken  *string    `json:"next-page-token"`
 		}
 		if err := c.catalogGet(ctx, op, "", warehouseID, "/namespaces", q, &page); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if len(page.NamespaceUUIDs) != len(page.Namespaces) {
-			return nil, &Error{err: fmt.Errorf("%s: catalog returned %d namespace UUIDs for %d namespaces", op, len(page.NamespaceUUIDs), len(page.Namespaces))}
+			return nil, "", &Error{err: fmt.Errorf("%s: catalog returned %d namespace UUIDs for %d namespaces", op, len(page.NamespaceUUIDs), len(page.Namespaces))}
 		}
+		items := make([]NamespaceListItem, 0, len(page.Namespaces))
 		for i, parts := range page.Namespaces {
-			namespaces = append(namespaces, NamespaceListItem{
+			items = append(items, NamespaceListItem{
 				ID:    page.NamespaceUUIDs[i],
 				Parts: parts,
 			})
 		}
-		if page.NextPageToken == nil || *page.NextPageToken == "" {
-			break
+		next := ""
+		if page.NextPageToken != nil {
+			next = *page.NextPageToken
 		}
-		if seen[*page.NextPageToken] {
-			return nil, &Error{err: fmt.Errorf("%s: repeated page token", op)}
-		}
-		seen[*page.NextPageToken] = true
-		q.Set("pageToken", *page.NextPageToken)
-	}
-	return namespaces, nil
+		return items, next, nil
+	})
 }
 
 // catalogGet sends a GET request to the Iceberg REST catalog API and decodes

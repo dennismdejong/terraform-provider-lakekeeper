@@ -246,6 +246,21 @@ type User struct {
 	LastUpdatedWith string
 }
 
+// UserRequest holds the writable fields of a user.
+type UserRequest struct {
+	Name     string
+	Email    *string // nil clears the email.
+	UserType string  // UserType* constant.
+}
+
+// UserRole is a role a user holds. Ident is the role's stable external handle,
+// in the form "{provider}/{source-id}".
+type UserRole struct {
+	ID    string
+	Ident string
+	Name  string
+}
+
 // ProvisionUserRequest describes a user to create or update.
 type ProvisionUserRequest struct {
 	ID       *string
@@ -298,6 +313,54 @@ func (c *Client) GetUser(ctx context.Context, id string) (*User, error) {
 		return nil, wrapErr(err)
 	}
 	return userFromSDK(u), nil
+}
+
+// UpdateUser replaces the writable fields of a user. The ID may contain "/".
+// Updating a user deleted outside Terraform answers 404: Lakekeeper hides the
+// tombstone it keeps, so only Create can bring the user back.
+func (c *Client) UpdateUser(ctx context.Context, id string, req UserRequest) error {
+	body := managementv1.NewUpdateUserRequest(req.Name, managementv1.UserType(req.UserType))
+	body.Email = *managementv1.NewNullableString(req.Email)
+	return wrapErr(c.sdk.Users.Update(ctx, id, body))
+}
+
+// ListUsers returns every user, following next-page-token to the end. An empty
+// name lists all users; otherwise the server keeps the users whose name
+// contains it, ignoring case, across all pages.
+func (c *Client) ListUsers(ctx context.Context, name string) ([]User, error) {
+	return followPages("list users", func(token string) ([]User, string, error) {
+		page, err := c.sdk.Users.List(ctx, &lakekeeper.ListUserOptions{Name: name, PageToken: token})
+		if err != nil {
+			return nil, "", wrapErr(err)
+		}
+		users := make([]User, 0, len(page.Users))
+		for i := range page.Users {
+			users = append(users, *userFromSDK(&page.Users[i]))
+		}
+		return users, page.GetNextPageToken(), nil
+	})
+}
+
+// GetUserRoles returns every role the user holds in a project, following
+// next-page-token to the end. With transitive set it also returns the roles the
+// user holds through role membership; servers that manage assignments with an
+// authorizer such as OpenFGA answer 501 for that. The user ID may contain "/".
+func (c *Client) GetUserRoles(ctx context.Context, projectID, userID string, transitive bool) ([]UserRole, error) {
+	return followPages("list user roles", func(token string) ([]UserRole, string, error) {
+		list := c.sdk.Users.Roles
+		if transitive {
+			list = c.sdk.Users.TransitiveRoles
+		}
+		page, err := list(ctx, userID, &lakekeeper.ListUserRolesOptions{PageToken: token}, lakekeeper.WithProject(projectID))
+		if err != nil {
+			return nil, "", wrapErr(err)
+		}
+		roles := make([]UserRole, 0, len(page.Roles))
+		for _, r := range page.Roles {
+			roles = append(roles, UserRole{ID: r.Id, Ident: r.Ident, Name: r.Name})
+		}
+		return roles, page.GetNextPageToken(), nil
+	})
 }
 
 // Whoami returns the user the client is authenticated as. It maps its own

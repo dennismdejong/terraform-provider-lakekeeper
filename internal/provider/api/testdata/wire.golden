@@ -71,6 +71,26 @@
 > GET /management/v1/user/oidc~a%2Fb
 < *api.User {"ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","LastUpdatedWith":"create-endpoint"}
 
+## UpdateUser
+> PUT /management/v1/user/oidc~a%2Fb
+  {"email":"u@example.com","name":"user","user-type":"human"}
+
+## UpdateUser without email
+> PUT /management/v1/user/oidc~a%2Fb
+  {"email":null,"name":"user","user-type":"human"}
+
+## ListUsers
+> GET /management/v1/user?name=user
+< []api.User [{"ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","LastUpdatedWith":"create-endpoint"}]
+
+## GetUserRoles
+> GET /management/v1/user/oidc~a%2Fb/roles [x-project-id: p1]
+< []api.UserRole [{"ID":"r1","Ident":"lakekeeper/r1","Name":"role"}]
+
+## GetUserRoles transitive
+> GET /management/v1/user/oidc~a%2Fb/roles/transitive [x-project-id: p1]
+< []api.UserRole [{"ID":"r1","Ident":"lakekeeper/r1","Name":"role"}]
+
 ## Whoami
 > GET /management/v1/whoami
 < *api.User {"ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","LastUpdatedWith":"create-endpoint"}

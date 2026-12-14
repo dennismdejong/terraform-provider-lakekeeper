@@ -30,24 +30,27 @@ const (
 // wireRoutes maps "METHOD path" to the canned response. Routes not listed
 // answer 204 No Content.
 var wireRoutes = map[string]string{
-	"GET /management/v1/info":                     `{"authz-backend":"openfga","bootstrapped":true,"default-project-id":"00000000-0000-0000-0000-000000000000","aws-system-identities-enabled":true,"azure-system-identities-enabled":false,"gcp-system-identities-enabled":true,"server-id":"s1","version":"0.15.0","lakekeeper-version":"0.15.0","queues":["tabular_expiration"],"license-status":{"valid":true,"license-type":"Apache-2.0"},"managed-role-providers":[]}`,
-	"POST /management/v1/project":                 `{"project-id":"p1"}`,
-	"GET /management/v1/project":                  `{"project-id":"p1","project-name":"proj"}`,
-	"GET /management/v1/project-list":             `{"projects":[{"project-id":"p1","project-name":"proj"},{"project-id":"p2","project-name":"other"}]}`,
-	"POST /management/v1/role":                    roleJSON,
-	"GET /management/v1/role":                     `{"roles":[` + roleJSON + `],"next-page-token":"next"}`,
-	"POST /management/v1/search/role":             `{"roles":[` + roleJSON + `]}`,
-	"GET /management/v1/role/r1":                  roleJSON,
-	"POST /management/v1/role/r1":                 roleJSON,
-	"PUT /management/v1/role/r1":                  roleJSON,
-	"POST /management/v1/user":                    userJSON,
-	"GET /management/v1/user/oidc~a%2Fb":          userJSON,
-	"GET /management/v1/whoami":                   strings.TrimSuffix(userJSON, "}") + `,"is-instance-admin":false}`,
-	"POST /management/v1/warehouse":               warehouseJSON,
-	"GET /management/v1/warehouse":                `{"warehouses":[` + warehouseJSON + `,` + strings.NewReplacer(`"w1"`, `"w2"`, `"wh"`, `"other"`, `"protected":true`, `"protected":false`).Replace(warehouseJSON) + `]}`,
-	"GET /management/v1/warehouse/w1":             warehouseJSON,
-	"POST /management/v1/warehouse/w1/rename":     warehouseJSON,
-	"POST /management/v1/warehouse/w1/protection": `{"protected":true}`,
+	"GET /management/v1/info":                             `{"authz-backend":"openfga","bootstrapped":true,"default-project-id":"00000000-0000-0000-0000-000000000000","aws-system-identities-enabled":true,"azure-system-identities-enabled":false,"gcp-system-identities-enabled":true,"server-id":"s1","version":"0.15.0","lakekeeper-version":"0.15.0","queues":["tabular_expiration"],"license-status":{"valid":true,"license-type":"Apache-2.0"},"managed-role-providers":[]}`,
+	"POST /management/v1/project":                         `{"project-id":"p1"}`,
+	"GET /management/v1/project":                          `{"project-id":"p1","project-name":"proj"}`,
+	"GET /management/v1/project-list":                     `{"projects":[{"project-id":"p1","project-name":"proj"},{"project-id":"p2","project-name":"other"}]}`,
+	"POST /management/v1/role":                            roleJSON,
+	"GET /management/v1/role":                             `{"roles":[` + roleJSON + `],"next-page-token":"next"}`,
+	"POST /management/v1/search/role":                     `{"roles":[` + roleJSON + `]}`,
+	"GET /management/v1/role/r1":                          roleJSON,
+	"POST /management/v1/role/r1":                         roleJSON,
+	"PUT /management/v1/role/r1":                          roleJSON,
+	"POST /management/v1/user":                            userJSON,
+	"GET /management/v1/user":                             `{"users":[` + userJSON + `]}`,
+	"GET /management/v1/user/oidc~a%2Fb":                  userJSON,
+	"GET /management/v1/user/oidc~a%2Fb/roles":            `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
+	"GET /management/v1/user/oidc~a%2Fb/roles/transitive": `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
+	"GET /management/v1/whoami":                           strings.TrimSuffix(userJSON, "}") + `,"is-instance-admin":false}`,
+	"POST /management/v1/warehouse":                       warehouseJSON,
+	"GET /management/v1/warehouse":                        `{"warehouses":[` + warehouseJSON + `,` + strings.NewReplacer(`"w1"`, `"w2"`, `"wh"`, `"other"`, `"protected":true`, `"protected":false`).Replace(warehouseJSON) + `]}`,
+	"GET /management/v1/warehouse/w1":                     warehouseJSON,
+	"POST /management/v1/warehouse/w1/rename":             warehouseJSON,
+	"POST /management/v1/warehouse/w1/protection":         `{"protected":true}`,
 
 	"GET /management/v1/warehouse/w1/table/t1/protection":               `{"protected":true}`,
 	"POST /management/v1/warehouse/w1/table/t1/protection":              `{"protected":false}`,
@@ -162,6 +165,15 @@ func TestWire(t *testing.T) {
 	})
 	step("ProvisionUser minimal", func() (any, error) { return c.ProvisionUser(ctx, ProvisionUserRequest{}) })
 	step("GetUser", func() (any, error) { return c.GetUser(ctx, "oidc~a/b") })
+	step("UpdateUser", func() (any, error) {
+		return none(c.UpdateUser(ctx, "oidc~a/b", UserRequest{Name: "user", Email: new("u@example.com"), UserType: UserTypeHuman}))
+	})
+	step("UpdateUser without email", func() (any, error) {
+		return none(c.UpdateUser(ctx, "oidc~a/b", UserRequest{Name: "user", UserType: UserTypeHuman}))
+	})
+	step("ListUsers", func() (any, error) { return c.ListUsers(ctx, "user") })
+	step("GetUserRoles", func() (any, error) { return c.GetUserRoles(ctx, "p1", "oidc~a/b", false) })
+	step("GetUserRoles transitive", func() (any, error) { return c.GetUserRoles(ctx, "p1", "oidc~a/b", true) })
 	step("Whoami", func() (any, error) { return c.Whoami(ctx) })
 	step("DeleteUser", func() (any, error) { return none(c.DeleteUser(ctx, "oidc~a/b")) })
 

@@ -5,9 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
 )
 
@@ -157,5 +162,88 @@ func TestUserProvisionKeepsConflictWhenGetFails(t *testing.T) {
 	}
 	if posts != 1 {
 		t.Errorf("want one create attempt, got %d", posts)
+	}
+}
+
+// An update goes through PUT /management/v1/user/{id}, not the create
+// endpoint, and the state is refreshed from the user the server returns.
+func TestUserUpdateUsesUpdateEndpoint(t *testing.T) {
+	var requests []string
+	var body map[string]any
+	client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.EscapedPath())
+		switch r.Method {
+		case http.MethodPut:
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+		case http.MethodGet:
+			_, _ = w.Write([]byte(`{"id":"oidc~alice","name":"Alice Smith","email":"alice.smith@example.com","user-type":"application","last-updated-with":"update-endpoint","created-at":"2026-01-02T03:04:05Z","updated-at":"2026-02-03T04:05:06Z"}`))
+		}
+	})
+
+	r := &lakekeeperUserResource{client: client}
+	ctx := t.Context()
+
+	var schema resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schema)
+
+	prior := LakekeeperUserDataSourceModel{
+		ID:              types.StringValue("oidc~alice"),
+		Name:            types.StringValue("Alice"),
+		Email:           types.StringValue("alice@example.com"),
+		UserType:        types.StringValue("human"),
+		CreatedAt:       types.StringValue("2026-01-02T03:04:05Z"),
+		UpdatedAt:       types.StringNull(),
+		LastUpdatedWith: types.StringValue("create-endpoint"),
+	}
+	state := tfsdk.State{Schema: schema.Schema}
+	if diags := state.Set(ctx, &prior); diags.HasError() {
+		t.Fatal(diags)
+	}
+	planned := prior
+	planned.Name = types.StringValue("Alice Smith")
+	planned.Email = types.StringValue("alice.smith@example.com")
+	planned.UserType = types.StringValue("application")
+	plan := tfsdk.Plan{Schema: schema.Schema}
+	if diags := plan.Set(ctx, &planned); diags.HasError() {
+		t.Fatal(diags)
+	}
+
+	resp := &resource.UpdateResponse{State: state}
+	r.Update(ctx, resource.UpdateRequest{Plan: plan, State: state}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatal(resp.Diagnostics)
+	}
+
+	wantRequests := []string{
+		"PUT /management/v1/user/oidc~alice",
+		"GET /management/v1/user/oidc~alice",
+	}
+	if !slices.Equal(requests, wantRequests) {
+		t.Errorf("requests %v, want %v", requests, wantRequests)
+	}
+	wantBody := map[string]any{
+		"name":      "Alice Smith",
+		"email":     "alice.smith@example.com",
+		"user-type": "application",
+	}
+	if !reflect.DeepEqual(body, wantBody) {
+		t.Errorf("body %v, want %v", body, wantBody)
+	}
+
+	var got LakekeeperUserDataSourceModel
+	if diags := resp.State.Get(ctx, &got); diags.HasError() {
+		t.Fatal(diags)
+	}
+	if got.Name.ValueString() != "Alice Smith" ||
+		got.Email.ValueString() != "alice.smith@example.com" ||
+		got.UserType.ValueString() != "application" ||
+		got.LastUpdatedWith.ValueString() != "update-endpoint" ||
+		got.UpdatedAt.ValueString() != "2026-02-03T04:05:06Z" {
+		t.Errorf("state = %+v, want the refreshed server fields", got)
+	}
+	if got.CreatedAt.ValueString() != prior.CreatedAt.ValueString() {
+		t.Errorf("created_at = %q, want the unchanged %q", got.CreatedAt.ValueString(), prior.CreatedAt.ValueString())
 	}
 }

@@ -120,6 +120,12 @@ func IsNotFound(err error) bool {
 	return StatusCode(err) == http.StatusNotFound
 }
 
+// IsNotImplemented reports whether err is a Lakekeeper API error with HTTP
+// status 501.
+func IsNotImplemented(err error) bool {
+	return StatusCode(err) == http.StatusNotImplemented
+}
+
 // wrapErr converts an error returned by an SDK façade into an *Error, taking
 // the status code from the SDK's API error.
 func wrapErr(err error) error {
@@ -137,6 +143,32 @@ func wrapErr(err error) error {
 // return the raw response and error. op names the operation in the message.
 func wrapGenErr(op string, resp *http.Response, err error) error {
 	return wrapErr(lakekeeper.WrapAPIError(op, err, resp))
+}
+
+// followPages calls fetch for each page of a paged endpoint and collects its
+// items. fetch gets the previous page's continuation token ("" on the first
+// call) and returns the page's items and the next token ("" when the listing
+// is exhausted). A repeated token would make the listing never end, so
+// followPages fails with an *Error naming op.
+func followPages[T any](op string, fetch func(token string) (items []T, next string, err error)) ([]T, error) {
+	all := []T{}
+	seen := map[string]bool{}
+	token := ""
+	for {
+		items, next, err := fetch(token)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if next == "" {
+			return all, nil
+		}
+		if seen[next] {
+			return nil, &Error{err: fmt.Errorf("%s: repeated page token", op)}
+		}
+		seen[next] = true
+		token = next
+	}
 }
 
 // rawCall describes a request to an endpoint the SDK does not wrap. path is

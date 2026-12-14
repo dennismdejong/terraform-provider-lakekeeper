@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -181,7 +184,7 @@ func TestErrorsCarryStatusCode(t *testing.T) {
 		t.Fatalf("Catalog: IsNotFound(%v) = false", err)
 	}
 
-	if IsNotFound(nil) || StatusCode(context.Canceled) != 0 {
+	if IsNotFound(nil) || IsNotImplemented(nil) || StatusCode(context.Canceled) != 0 {
 		t.Error("non-API errors must not report a status code")
 	}
 }
@@ -320,5 +323,180 @@ func TestGetManagedAccessRejectsMissingFlag(t *testing.T) {
 	}
 	if got, err := c.GetWarehouseManagedAccess(t.Context(), "w"); err == nil {
 		t.Errorf("GetWarehouseManagedAccess accepted it: %v", got)
+	}
+}
+
+// testUserJSON is a user response with every field the Management API spec
+// marks as required.
+func testUserJSON(id, name string) string {
+	return fmt.Sprintf(`{"id":%q,"name":%q,"user-type":"human","last-updated-with":"create-endpoint","created-at":"2026-01-02T03:04:05Z"}`, id, name)
+}
+
+// UpdateUser sends a PUT with the profile fields, which is the dedicated
+// update endpoint rather than the create endpoint.
+func TestUpdateUserSendsProfile(t *testing.T) {
+	var method, path string
+	var body map[string]any
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path = r.Method, r.URL.EscapedPath()
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.UpdateUser(t.Context(), "oidc~a/b", UserRequest{Name: "Alice", Email: new("alice@example.com"), UserType: UserTypeHuman}); err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodPut || path != "/management/v1/user/oidc~a%2Fb" {
+		t.Errorf("request %s %s", method, path)
+	}
+	if want := map[string]any{"name": "Alice", "email": "alice@example.com", "user-type": "human"}; !reflect.DeepEqual(body, want) {
+		t.Errorf("body %v, want %v", body, want)
+	}
+}
+
+// An empty email is sent as an explicit null, because the update replaces the
+// profile and nil means "clear it".
+func TestUpdateUserClearsEmail(t *testing.T) {
+	var body map[string]any
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.UpdateUser(t.Context(), "oidc~a", UserRequest{Name: "Alice", UserType: UserTypeApplication}); err != nil {
+		t.Fatal(err)
+	}
+	email, ok := body["email"]
+	if !ok || email != nil {
+		t.Errorf("body %v, want an explicit null email", body)
+	}
+	if body["user-type"] != "application" {
+		t.Errorf("body %v, want the application user type", body)
+	}
+}
+
+// ListUsers follows next-page-token to the end and keeps the name filter on
+// every page.
+func TestListUsersFollowsPages(t *testing.T) {
+	var queries []url.Values
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		w.Header().Set("Content-Type", "application/json")
+		if len(queries) == 1 {
+			_, _ = w.Write([]byte(`{"users":[` + testUserJSON("oidc~a", "alice") + `],"next-page-token":"next"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"users":[` + testUserJSON("oidc~b", "alice b") + `],"next-page-token":null}`))
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	users, err := c.ListUsers(t.Context(), "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 2 || users[0].ID != "oidc~a" || users[1].ID != "oidc~b" {
+		t.Fatalf("users = %+v", users)
+	}
+	if len(queries) != 2 {
+		t.Fatalf("requests = %d, want 2", len(queries))
+	}
+	for i, q := range queries {
+		if got := q.Get("name"); got != "alice" {
+			t.Errorf("request %d sent name %q, want alice", i, got)
+		}
+	}
+	if got := queries[0].Get("pageToken"); got != "" {
+		t.Errorf("first request sent pageToken %q", got)
+	}
+	if got := queries[1].Get("pageToken"); got != "next" {
+		t.Errorf("second request sent pageToken %q, want next", got)
+	}
+}
+
+func TestListUsersRejectsRepeatedPageToken(t *testing.T) {
+	c := cannedServer(t, http.StatusOK, `{"users":[],"next-page-token":"next"}`)
+	_, err := c.ListUsers(t.Context(), "")
+	if err == nil || !strings.Contains(err.Error(), "repeated page token") {
+		t.Fatalf("ListUsers = %v, want a repeated page token error", err)
+	}
+	if _, ok := errors.AsType[*Error](err); !ok {
+		t.Errorf("ListUsers: %T is not an *Error", err)
+	}
+}
+
+// GetUserRoles follows every page of the role listing, sends the project, and
+// escapes a user ID that contains "/".
+func TestGetUserRolesFollowsPages(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		transitive bool
+		path       string
+	}{
+		{"direct", false, "/management/v1/user/oidc~a%2Fb/roles"},
+		{"transitive", true, "/management/v1/user/oidc~a%2Fb/roles/transitive"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			var project string
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.EscapedPath())
+				project = r.Header.Get("x-project-id")
+				w.Header().Set("Content-Type", "application/json")
+				if len(paths) == 1 {
+					_, _ = w.Write([]byte(`{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"one"}],"next-page-token":"next"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"roles":[{"id":"r2","ident":"lakekeeper/r2","name":"two"}],"next-page-token":null}`))
+			}))
+			defer s.Close()
+			c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			roles, err := c.GetUserRoles(t.Context(), "p1", "oidc~a/b", tc.transitive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(roles) != 2 || roles[0].ID != "r1" || roles[1].Ident != "lakekeeper/r2" {
+				t.Fatalf("roles = %+v", roles)
+			}
+			if len(paths) != 2 || paths[0] != tc.path || paths[1] != tc.path {
+				t.Errorf("paths = %v, want two requests to %s", paths, tc.path)
+			}
+			if project != "p1" {
+				t.Errorf("x-project-id = %q, want p1", project)
+			}
+		})
+	}
+}
+
+// Transitive roles answer 501 when an authorizer manages the assignments; the
+// status must survive the wrapping so callers can explain it.
+func TestGetUserRolesTransitiveUnsupported(t *testing.T) {
+	c := cannedServer(t, http.StatusNotImplemented, `{"error":{"code":501,"message":"not supported","type":"NotImplemented"}}`)
+	_, err := c.GetUserRoles(t.Context(), "p1", "u", true)
+	if got := StatusCode(err); got != http.StatusNotImplemented {
+		t.Errorf("StatusCode(%v) = %d, want %d", err, got, http.StatusNotImplemented)
+	}
+	if !IsNotImplemented(err) || IsNotFound(err) {
+		t.Errorf("IsNotImplemented(%v) or IsNotFound(%v) wrong", err, err)
 	}
 }

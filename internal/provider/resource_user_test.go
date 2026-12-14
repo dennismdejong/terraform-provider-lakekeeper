@@ -53,7 +53,7 @@ func TestAccLakekeeperUser_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
-			// Update User
+			// Update User in place, through the update endpoint.
 			{
 				Config: fmt.Sprintf(`				
 				resource "lakekeeper_user" "foo" {
@@ -63,12 +63,17 @@ func TestAccLakekeeperUser_basic(t *testing.T) {
 				  user_type = "application"
 				}
 				`, rID, rUpdatedName, rUpdatedName),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_user.foo", plancheck.ResourceActionUpdate),
+					},
+				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("lakekeeper_user.foo", "id", rID),
 					resource.TestCheckResourceAttr("lakekeeper_user.foo", "name", rUpdatedName),
 					resource.TestCheckResourceAttr("lakekeeper_user.foo", "email", rUpdatedName+"@local.local"),
 					resource.TestCheckResourceAttr("lakekeeper_user.foo", "user_type", "application"),
-					resource.TestCheckResourceAttr("lakekeeper_user.foo", "last_updated_with", "create-endpoint"),
+					resource.TestCheckResourceAttr("lakekeeper_user.foo", "last_updated_with", "update-endpoint"),
 					resource.TestCheckResourceAttrSet("lakekeeper_user.foo", "updated_at"),
 					resource.TestCheckResourceAttrSet("lakekeeper_user.foo", "created_at"),
 				),
