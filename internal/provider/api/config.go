@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -16,6 +17,13 @@ import (
 	"golang.org/x/oauth2/clientcredentials"
 )
 
+// Authentication methods accepted by Config.AuthMethod.
+const (
+	AuthMethodOIDC       = "oidc"
+	AuthMethodToken      = "token"
+	AuthMethodKubernetes = "kubernetes"
+)
+
 type Config struct {
 	BaseURL          string
 	Insecure         bool
@@ -23,6 +31,15 @@ type Config struct {
 	ClientTimeout    int
 	UserAgent        string
 	InitialBootstrap bool
+
+	// AuthMethod selects how the client authenticates. An empty value means
+	// AuthMethodOIDC.
+	AuthMethod string
+	// Token is the static bearer token used by AuthMethodToken.
+	Token string
+	// K8sServiceAccountTokenPath is the token file used by
+	// AuthMethodKubernetes. Empty uses the SDK's default path.
+	K8sServiceAccountTokenPath string
 
 	OIDCClientConfig
 }
@@ -35,8 +52,9 @@ type OIDCClientConfig struct {
 }
 
 func (c *Config) NewLakekeeperClient(ctx context.Context) (*Client, error) {
-	if c.AuthURL == "" {
-		return nil, errors.New("no OIDC Server URI configured, either use the `oidc_server_uri` provider argument or set it as `LAKEKEEPER_AUTH_URL` environment variable")
+	authSource, err := c.authSource()
+	if err != nil {
+		return nil, err
 	}
 
 	// Configure TLS/SSL
@@ -81,24 +99,66 @@ func (c *Config) NewLakekeeperClient(ctx context.Context) (*Client, error) {
 		opts = append(opts, lakekeeper.WithUserAgent(c.UserAgent))
 	}
 
-	oauthConfig := &clientcredentials.Config{
-		ClientID:     c.ClientID,
-		ClientSecret: c.ClientSecret,
-		TokenURL:     c.AuthURL,
-		Scopes:       c.Scopes,
-	}
-
-	// configure context for OAuth client
-	oauthCtx := context.Background()
-	httpClient := &http.Client{Timeout: 2 * time.Second}
-	oauthCtx = context.WithValue(oauthCtx, oauth2.HTTPClient, httpClient)
-
-	client, err := lakekeeper.NewWithAuthSource(ctx, c.BaseURL, &core.TokenSourceAuthSource{
-		TokenSource: oauthConfig.TokenSource(oauthCtx),
-	}, opts...)
+	client, err := lakekeeper.NewWithAuthSource(ctx, c.BaseURL, authSource, opts...)
 	if err != nil {
 		return nil, err
 	}
 
 	return &Client{sdk: client}, nil
+}
+
+func (c *Config) authSource() (core.AuthSource, error) {
+	method := c.AuthMethod
+	if method == "" {
+		method = AuthMethodOIDC
+	}
+	switch method {
+	case AuthMethodOIDC, AuthMethodToken, AuthMethodKubernetes:
+	default:
+		return nil, fmt.Errorf("unsupported auth_method %q: expected %q, %q or %q", method, AuthMethodOIDC, AuthMethodToken, AuthMethodKubernetes)
+	}
+
+	if method != AuthMethodToken && c.Token != "" {
+		return nil, fmt.Errorf("`token` or `LAKEKEEPER_TOKEN` is set but auth_method is %q; set auth_method = %q or unset it", method, AuthMethodToken)
+	}
+	if method != AuthMethodKubernetes && c.K8sServiceAccountTokenPath != "" {
+		return nil, fmt.Errorf("`k8s_service_account_token_path` or `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` is set but auth_method is %q; set auth_method = %q or unset it", method, AuthMethodKubernetes)
+	}
+
+	switch method {
+	case AuthMethodOIDC:
+		if c.AuthURL == "" {
+			return nil, errors.New("no OIDC token endpoint configured, either set the `auth_url` provider argument or the `LAKEKEEPER_AUTH_URL` environment variable")
+		}
+		oauthConfig := &clientcredentials.Config{
+			ClientID:     c.ClientID,
+			ClientSecret: c.ClientSecret,
+			TokenURL:     c.AuthURL,
+			Scopes:       c.Scopes,
+		}
+
+		// configure context for OAuth client
+		oauthCtx := context.Background()
+		httpClient := &http.Client{Timeout: 2 * time.Second}
+		oauthCtx = context.WithValue(oauthCtx, oauth2.HTTPClient, httpClient)
+
+		return &core.TokenSourceAuthSource{
+			TokenSource: oauthConfig.TokenSource(oauthCtx),
+		}, nil
+	case AuthMethodToken:
+		if c.Token == "" {
+			return nil, errors.New("no token configured for auth_method `token`, either set the `token` provider argument or the `LAKEKEEPER_TOKEN` environment variable")
+		}
+		return &core.AccessTokenAuthSource{Token: c.Token}, nil
+	case AuthMethodKubernetes:
+		source := &core.K8sServiceAccountAuthSource{}
+		if c.K8sServiceAccountTokenPath != "" {
+			path := c.K8sServiceAccountTokenPath
+			source.ServiceAccountTokenPath = &path
+		}
+		return source, nil
+	default:
+		// The method was validated above.
+		return nil, fmt.Errorf("unsupported auth_method %q", method)
+	}
 }

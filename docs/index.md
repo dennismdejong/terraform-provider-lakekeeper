@@ -33,11 +33,14 @@ provider "lakekeeper" {
 
 ### Optional
 
-- `auth_url` (String) OIDC Token endpoint. This is the URL of the OIDC authentication endpoint, e.g. `https://auth.example.com/oauth2/token`. It can also be set using the `LAKEKEEPER_AUTH_URL` environment variable.
+- `auth_method` (String) Authentication method: `oidc` (default, OAuth 2.0 client credentials), `token` (static bearer token) or `kubernetes` (Kubernetes service account token). It can also be set using the `LAKEKEEPER_AUTH_METHOD` environment variable.
+- `auth_url` (String) OIDC Token endpoint, used when `auth_method` is `oidc`. This is the URL of the OIDC authentication endpoint, e.g. `https://auth.example.com/oauth2/token`. It can also be set using the `LAKEKEEPER_AUTH_URL` environment variable.
 - `cacert_file` (String) This is a file containing the ca cert to verify the lakekeeper instance. This is available for use when working with a locally-issued or self-signed certificate chain.
-- `client_id` (String) OIDC Client ID. This is the client ID used to authenticate with the OIDC provider, e.g. `my-client-id`. It can also be set using the `LAKEKEEPER_CLIENT_ID` environment variable.
-- `client_secret` (String, Sensitive) OIDC Client Secret. This is the client secret used to authenticate with the OIDC provider, e.g. `my-client-secret`. It can also be set using the `LAKEKEEPER_CLIENT_SECRET` environment variable.
+- `client_id` (String) OIDC Client ID, used when `auth_method` is `oidc`. This is the client ID used to authenticate with the OIDC provider, e.g. `my-client-id`. It can also be set using the `LAKEKEEPER_CLIENT_ID` environment variable.
+- `client_secret` (String, Sensitive) OIDC Client Secret, used when `auth_method` is `oidc`. This is the client secret used to authenticate with the OIDC provider, e.g. `my-client-secret`. It can also be set using the `LAKEKEEPER_CLIENT_SECRET` environment variable.
 - `endpoint` (String) Lakekeeper endpoint. This is the base URL of the Lakekeeper instance, e.g. `https://lakekeeper.example.com`. It can also be set using the `LAKEKEEPER_ENDPOINT` environment variable.
 - `initial_bootstrap` (Boolean) When set to true, the provider will try to bootstrap the server first. default: `true`.
 - `insecure` (Boolean) When set to true this disables SSL verification of the connection to the Lakekeeper instance.
-- `scopes` (List of String) OIDC Scope. This is the scopes used to request the OIDC token, default `["lakekeeper"]`.
+- `k8s_service_account_token_path` (String) Path to the Kubernetes service account token file used when `auth_method` is `kubernetes`; setting it with another auth method is rejected. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. It can also be set using the `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` environment variable.
+- `scopes` (List of String) OIDC Scope, used when `auth_method` is `oidc`. This is the scopes used to request the OIDC token, default `["lakekeeper"]`.
+- `token` (String, Sensitive) Static bearer token used when `auth_method` is `token`; setting it with another auth method is rejected. It can also be set using the `LAKEKEEPER_TOKEN` environment variable.

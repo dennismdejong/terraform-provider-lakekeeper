@@ -8,18 +8,25 @@ description: |-
 # Authentication Methods
 
 This guide explains how to configure authentication for the lakekeeper provider in Terraform.
-Authentication is performed via an OpenID Connect (OIDC)-compatible identity provider.
 
-## Prerequisites
+The provider supports three authentication methods, selected with `auth_method`:
 
-* Access to a Lakekeeper API endpoint
-* A configured OIDC client with:
-    * `client_id`
-    * `client_secret`
-    * Token URL (`auth_url`)
-    * Required scope(s), e.g., `lakekeeper`
+* `oidc` (default): OAuth 2.0 client credentials against an OpenID Connect identity provider.
+* `token`: a static bearer token.
+* `kubernetes`: the service account token of the pod running Terraform.
 
-## Example Provider Configuration
+Existing configurations that only set `auth_url`, `client_id` and `client_secret` keep using `oidc`. `token` and `k8s_service_account_token_path` are rejected when they do not match the selected method, while the OIDC settings (`auth_url`, `client_id`, `client_secret`, `scopes`) are only used when `auth_method` is `oidc`.
+
+## OIDC client credentials
+
+No prerequisite beyond access to a Lakekeeper API endpoint and a configured OIDC client with:
+
+* `client_id`
+* `client_secret`
+* Token URL (`auth_url`)
+* Required scope(s), e.g., `lakekeeper`
+
+### Example Provider Configuration
 
 ```terraform
 provider "lakekeeper" {
@@ -44,24 +51,12 @@ You can then set Terraform variables like:
 
 If you prefer to set up the provider with environment variables, you can use:
 - `LAKEKEEPER_ENDPOINT`
+- `LAKEKEEPER_AUTH_METHOD` (optional, defaults to `oidc`)
 - `LAKEKEEPER_AUTH_URL`
 - `LAKEKEEPER_CLIENT_ID`
 - `LAKEKEEPER_CLIENT_SECRET`
 
-### Parameter Details
-
-| Parameter       | Description                                                                                             | Default Value    |
-| --------------- | ------------------------------------------------------------------------------------------------------- | ---------------- |
-| `endpoint`      | The URL of the Lakekeeper API                                                                           |
-| `auth_url`      | The OIDC token endpoint (typically includes /realms/<realm>/protocol/openid-connect/token for Keycloak) |
-| `client_id`     | The OIDC client ID configured in your identity provider                                                 |
-| `client_secret` | The corresponding secret for the client                                                                 |
-| `scopes`        | A list of scopes to request                                                                             | `["lakekeeper"]` |
-
-Other parameters are available, you can find them on the provider home page documentation.
-
-
-## Authentication Flow
+### Authentication Flow
 
 When you run Terraform commands, the provider:
 
@@ -69,8 +64,71 @@ When you run Terraform commands, the provider:
 2. Retrieves an access token (JWT).
 3. Uses the token to authenticate requests to the Lakekeeper API.
 
+## Static bearer token
+
+Use a static access token when you already have a token that Lakekeeper accepts, for example one issued by the OIDC identity provider Lakekeeper is configured with. The token is sent as-is in the `Authorization: Bearer` header; the provider does not refresh it, so a long-running operation fails once the token expires.
+
+```terraform
+provider "lakekeeper" {
+  endpoint    = "<lakekeeper_base_url>"
+  auth_method = "token"
+  token       = var.lakekeeper_token
+}
+
+variable "lakekeeper_token" {
+  type      = string
+  sensitive = true
+}
+```
+
+Or with environment variables:
+
+- `LAKEKEEPER_ENDPOINT`
+- `LAKEKEEPER_AUTH_METHOD=token`
+- `LAKEKEEPER_TOKEN`
+
+Lakekeeper must be configured to accept the token's issuer, audience and signature as described in the [Lakekeeper authentication guide](https://docs.lakekeeper.io/docs/latest/authentication/).
+
+## Kubernetes service account
+
+Use the Kubernetes service account token when Terraform runs inside a Kubernetes pod. By default the provider reads the token from the standard projected service account volume and re-reads it on every request, so kubelet's token rotation is picked up without restarting Terraform.
+
+```terraform
+provider "lakekeeper" {
+  endpoint    = "<lakekeeper_base_url>"
+  auth_method = "kubernetes"
+
+  # Optional; this is the default:
+  # k8s_service_account_token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+}
+```
+
+Or with environment variables:
+
+- `LAKEKEEPER_ENDPOINT`
+- `LAKEKEEPER_AUTH_METHOD=kubernetes`
+- `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` (optional, defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`)
+
+Lakekeeper must be configured to accept Kubernetes service account tokens: set `LAKEKEEPER__ENABLE_KUBERNETES_AUTHENTICATION=true` and allow Lakekeeper to create `TokenReview` resources by granting its service account the `system:auth-delegator` ClusterRole. The [Lakekeeper Kubernetes authentication guide](https://docs.lakekeeper.io/docs/latest/authentication/#kubernetes) explains the required configuration. The service account running Terraform is automatically provisioned as a Lakekeeper user on its first request; grant it the permissions it needs in Lakekeeper.
+
+### Parameter Details
+
+| Parameter                       | Description                                                                                             | Default Value                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `endpoint`                      | The URL of the Lakekeeper API                                                                           |                                                                      |
+| `auth_method`                   | Authentication method: `oidc`, `token` or `kubernetes`                                                  | `oidc`                                                               |
+| `auth_url`                      | The OIDC token endpoint, used with `auth_method = "oidc"` (typically includes /realms/<realm>/protocol/openid-connect/token for Keycloak) |                                       |
+| `client_id`                     | The OIDC client ID configured in your identity provider, used with `auth_method = "oidc"`               |                                                                      |
+| `client_secret`                 | The corresponding secret for the client, used with `auth_method = "oidc"`                               |                                                                      |
+| `scopes`                        | A list of scopes to request, used with `auth_method = "oidc"`                                           | `["lakekeeper"]`                                                     |
+| `token`                         | The static bearer token, used with `auth_method = "token"`                                              |                                                                      |
+| `k8s_service_account_token_path` | Path to the Kubernetes service account token file, used with `auth_method = "kubernetes"`               | `/var/run/secrets/kubernetes.io/serviceaccount/token`                |
+
+Other parameters are available, you can find them on the provider home page documentation.
+
 ## Security Tips
 
-- Never commit your client_secret to version control.
+- Never commit your client_secret or token to version control.
 - Use environment variables or secret management tools to inject secrets securely.
 - Consider using Terraform Cloud Environment Variables or a tool like HashiCorp Vault.
+- Prefer `kubernetes` or short-lived tokens over a static token where possible, because a static token is not refreshed and cannot be revoked by the provider.
