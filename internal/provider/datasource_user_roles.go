@@ -59,7 +59,7 @@ func (d *lakekeeperUserRolesDataSource) Schema(_ context.Context, _ datasource.S
 				Required:            true,
 			},
 			"transitive": schema.BoolAttribute{
-				MarkdownDescription: "Also return the roles the user holds through role membership, not just the direct assignments. Lakekeeper answers 501 for this when an authorizer such as OpenFGA manages the assignments.",
+				MarkdownDescription: "Also return the roles the user holds through role membership, not just the direct assignments. Transitive roles need a server that manages assignments itself; with an authorizer such as OpenFGA, Lakekeeper answers 501 and the data source reports that transitive roles are not supported there.",
 				Optional:            true,
 			},
 			"roles": schema.ListNestedAttribute{
@@ -101,8 +101,16 @@ func (d *lakekeeperUserRolesDataSource) Read(ctx context.Context, req datasource
 		return
 	}
 
-	roles, err := d.client.GetUserRoles(ctx, config.ProjectID.ValueString(), config.UserID.ValueString(), config.Transitive.ValueBool())
+	transitive := config.Transitive.ValueBool()
+	roles, err := d.client.GetUserRoles(ctx, config.ProjectID.ValueString(), config.UserID.ValueString(), transitive)
 	if err != nil {
+		if transitive && api.IsNotImplemented(err) {
+			resp.Diagnostics.AddError(
+				"Transitive roles are not supported",
+				"Lakekeeper answered 501 Not Implemented: this server does not list transitive roles, because an authorizer such as OpenFGA manages the assignments. Leave transitive unset or false to list the user's direct roles instead.",
+			)
+			return
+		}
 		resp.Diagnostics.AddError("Lakekeeper API error occurred", "Unable to list user roles: "+err.Error())
 		return
 	}

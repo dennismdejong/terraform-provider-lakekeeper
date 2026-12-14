@@ -38,7 +38,7 @@ data "lakekeeper_user_roles" "john_doe_effective" {
 
 ### Optional
 
-- `transitive` (Boolean) Also return the roles the user holds through role membership, not just the direct assignments. Lakekeeper answers 501 for this when an authorizer such as OpenFGA manages the assignments.
+- `transitive` (Boolean) Also return the roles the user holds through role membership, not just the direct assignments. Transitive roles need a server that manages assignments itself; with an authorizer such as OpenFGA, Lakekeeper answers 501 and the data source reports that transitive roles are not supported there.
 
 ### Read-Only
 

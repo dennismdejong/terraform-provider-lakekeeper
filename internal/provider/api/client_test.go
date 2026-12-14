@@ -184,7 +184,7 @@ func TestErrorsCarryStatusCode(t *testing.T) {
 		t.Fatalf("Catalog: IsNotFound(%v) = false", err)
 	}
 
-	if IsNotFound(nil) || StatusCode(context.Canceled) != 0 {
+	if IsNotFound(nil) || IsNotImplemented(nil) || StatusCode(context.Canceled) != 0 {
 		t.Error("non-API errors must not report a status code")
 	}
 }
@@ -495,5 +495,8 @@ func TestGetUserRolesTransitiveUnsupported(t *testing.T) {
 	_, err := c.GetUserRoles(t.Context(), "p1", "u", true)
 	if got := StatusCode(err); got != http.StatusNotImplemented {
 		t.Errorf("StatusCode(%v) = %d, want %d", err, got, http.StatusNotImplemented)
+	}
+	if !IsNotImplemented(err) || IsNotFound(err) {
+		t.Errorf("IsNotImplemented(%v) or IsNotFound(%v) wrong", err, err)
 	}
 }

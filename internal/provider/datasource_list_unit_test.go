@@ -270,7 +270,7 @@ func TestUserRolesList(t *testing.T) {
 		{
 			name: "transitive unsupported", transitive: true, path: "/management/v1/user/oidc~a%2Fb/roles/transitive",
 			pages:     []string{`{"error":{"code":501,"message":"not supported","type":"NotImplemented"}}`},
-			wantError: "501",
+			wantError: "does not list transitive roles",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
