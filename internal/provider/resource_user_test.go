@@ -10,10 +10,13 @@ import (
 
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/testutil"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func TestAccLakekeeperUser_basic(t *testing.T) {
@@ -209,6 +212,50 @@ func TestAccLakekeeperUser_idChangeReplaces(t *testing.T) {
 						return nil
 					},
 				),
+			},
+		},
+	})
+}
+
+// Lakekeeper keeps a deleted user's row as a tombstone, so creating the same
+// ID again answers 409 while Get answers 404. Applying after a delete must
+// revive the user instead of failing.
+func TestAccLakekeeperUser_recreateAfterDelete(t *testing.T) {
+	rID := acctest.RandomWithPrefix("oidc~")
+	rName := acctest.RandString(8)
+
+	config := fmt.Sprintf(`
+	resource "lakekeeper_user" "foo" {
+	  id        = "%s"
+	  name      = "%s"
+	  user_type = "human"
+	}
+	`, rID, rName)
+
+	// Reviving a tombstone keeps the original created_at.
+	createdAt := statecheck.CompareValue(compare.ValuesSame())
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperUserDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				ConfigStateChecks: []statecheck.StateCheck{
+					createdAt.AddStateValue("lakekeeper_user.foo", tfjsonpath.New("created_at")),
+				},
+			},
+			{
+				PreConfig: func() {
+					if err := testutil.TestLakekeeperClient.DeleteUser(context.Background(), rID); err != nil {
+						t.Fatalf("deleting the user outside Terraform: %v", err)
+					}
+				},
+				Config: config,
+				Check:  resource.TestCheckResourceAttr("lakekeeper_user.foo", "id", rID),
+				ConfigStateChecks: []statecheck.StateCheck{
+					createdAt.AddStateValue("lakekeeper_user.foo", tfjsonpath.New("created_at")),
+				},
 			},
 		},
 	})
