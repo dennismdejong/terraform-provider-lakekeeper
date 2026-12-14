@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,6 +179,150 @@ func TestNamespacesList(t *testing.T) {
 			}
 			if err != "" || strings.Join(names, ",") != strings.Join(tc.wantNames, ",") {
 				t.Fatalf("names=%v err=%s", names, err)
+			}
+		})
+	}
+}
+
+func listTestUserJSON(id, name string) string {
+	return fmt.Sprintf(`{"id":%q,"name":%q,"user-type":"human","last-updated-with":"create-endpoint","created-at":"2026-01-02T03:04:05Z"}`, id, name)
+}
+
+func TestUsersList(t *testing.T) {
+	pages := []string{
+		`{"users":[` + listTestUserJSON("u2", "zeta") + `,` + listTestUserJSON("u1", "alpha") + `],"next-page-token":"next"}`,
+		`{"users":[` + listTestUserJSON("u3", "beta") + `],"next-page-token":null}`,
+	}
+	calls := 0
+	client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != "/management/v1/user" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		if got := q.Get("name"); got != "alice" {
+			t.Errorf("name filter %q, want alice", got)
+		}
+		if (calls > 0) != (q.Get("pageToken") == "next") {
+			t.Errorf("call %d sent pageToken %q", calls, q.Get("pageToken"))
+		}
+		if calls >= len(pages) {
+			t.Error("unexpected extra page")
+			w.WriteHeader(500)
+			return
+		}
+		page := pages[calls]
+		calls++
+		_, _ = w.Write([]byte(page))
+	})
+
+	result, errText := readListDataSource(t, &lakekeeperUsersDataSource{client: client}, lakekeeperUsersDataSourceModel{Name: types.StringValue("alice")})
+	if errText != "" {
+		t.Fatal(errText)
+	}
+	names := make([]string, 0, len(result.Users))
+	for _, u := range result.Users {
+		names = append(names, u.Name.ValueString())
+		if u.ID.ValueString() == "" || u.UserType.ValueString() != "human" || u.CreatedAt.ValueString() == "" {
+			t.Errorf("incomplete user %+v", u)
+		}
+	}
+	if want := []string{"alpha", "beta", "zeta"}; !slices.Equal(names, want) {
+		t.Errorf("names %v, want %v", names, want)
+	}
+	if !result.Name.Equal(types.StringValue("alice")) {
+		t.Errorf("name = %v, want the configured filter", result.Name)
+	}
+}
+
+func TestUsersListError(t *testing.T) {
+	client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":403,"message":"denied","type":"Forbidden"}}`))
+	})
+	_, errText := readListDataSource(t, &lakekeeperUsersDataSource{client: client}, lakekeeperUsersDataSourceModel{})
+	if !strings.Contains(errText, "list users") {
+		t.Errorf("error %q, want the failed listing", errText)
+	}
+}
+
+func TestUserRolesList(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		transitive bool
+		path       string
+		pages      []string
+		wantNames  []string
+		wantError  string
+	}{
+		{
+			name: "direct", path: "/management/v1/user/oidc~a%2Fb/roles",
+			pages: []string{
+				`{"roles":[{"id":"r2","ident":"lakekeeper/r2","name":"zeta"},{"id":"r1","ident":"lakekeeper/r1","name":"alpha"}],"next-page-token":"next"}`,
+				`{"roles":[{"id":"r3","ident":"lakekeeper/r3","name":"beta"}],"next-page-token":null}`,
+			},
+			wantNames: []string{"alpha", "beta", "zeta"},
+		},
+		{
+			name: "transitive", transitive: true, path: "/management/v1/user/oidc~a%2Fb/roles/transitive",
+			pages:     []string{`{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"alpha"}]}`},
+			wantNames: []string{"alpha"},
+		},
+		{
+			name: "transitive unsupported", transitive: true, path: "/management/v1/user/oidc~a%2Fb/roles/transitive",
+			pages:     []string{`{"error":{"code":501,"message":"not supported","type":"NotImplemented"}}`},
+			wantError: "501",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if r.URL.EscapedPath() != tc.path {
+					t.Errorf("path %q, want %q", r.URL.EscapedPath(), tc.path)
+				}
+				if got := r.Header.Get("x-project-id"); got != "p1" {
+					t.Errorf("x-project-id %q, want p1", got)
+				}
+				if (calls > 0) != (q.Get("pageToken") == "next") {
+					t.Errorf("call %d sent pageToken %q", calls, q.Get("pageToken"))
+				}
+				if calls >= len(tc.pages) {
+					t.Error("unexpected extra page")
+					w.WriteHeader(500)
+					return
+				}
+				page := tc.pages[calls]
+				calls++
+				if tc.wantError != "" {
+					w.WriteHeader(http.StatusNotImplemented)
+				}
+				_, _ = w.Write([]byte(page))
+			})
+
+			config := lakekeeperUserRolesDataSourceModel{
+				ProjectID:  types.StringValue("p1"),
+				UserID:     types.StringValue("oidc~a/b"),
+				Transitive: types.BoolValue(tc.transitive),
+			}
+			result, errText := readListDataSource(t, &lakekeeperUserRolesDataSource{client: client}, config)
+			if tc.wantError != "" {
+				if !strings.Contains(errText, tc.wantError) {
+					t.Fatalf("wanted %q, got %q", tc.wantError, errText)
+				}
+				return
+			}
+			if errText != "" {
+				t.Fatal(errText)
+			}
+			names := make([]string, 0, len(result.Roles))
+			for _, r := range result.Roles {
+				names = append(names, r.Name.ValueString())
+				if r.ID.ValueString() == "" || r.Ident.ValueString() == "" {
+					t.Errorf("incomplete role %+v", r)
+				}
+			}
+			if !slices.Equal(names, tc.wantNames) {
+				t.Errorf("names %v, want %v", names, tc.wantNames)
 			}
 		})
 	}

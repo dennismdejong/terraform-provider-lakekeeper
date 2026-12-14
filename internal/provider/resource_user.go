@@ -210,22 +210,21 @@ func (r *lakekeeperUserResource) Update(ctx context.Context, req resource.Update
 		return
 	}
 
-	userType := plan.UserType.ValueStringPointer()
+	id := state.ID.ValueString()
 
-	provision := api.ProvisionUserRequest{
-		ID:             plan.ID.ValueStringPointer(),
-		Name:           plan.Name.ValueStringPointer(),
-		Email:          plan.Email.ValueStringPointer(),
-		UpdateIfExists: true,
-	}
-
-	if userType != nil && *userType != "" {
-		provision.UserType = userType
-	}
-
-	user, err := r.client.ProvisionUser(ctx, provision)
+	err := r.client.UpdateUser(ctx, id, api.UserRequest{
+		Name:     plan.Name.ValueString(),
+		Email:    plan.Email.ValueStringPointer(),
+		UserType: plan.UserType.ValueString(),
+	})
 	if err != nil {
-		resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to update user: %v", err))
+		resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to update user %s, %v", id, err))
+		return
+	}
+
+	user, err := r.client.GetUser(ctx, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to read user %s after updating it, %v", id, err))
 		return
 	}
 
