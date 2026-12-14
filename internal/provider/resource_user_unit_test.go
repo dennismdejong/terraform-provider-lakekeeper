@@ -39,14 +39,14 @@ func newUserResourceFor(t *testing.T, handler http.HandlerFunc) *lakekeeperUserR
 
 // requireUserPath keeps a handler from answering a request aimed at another
 // endpoint, which would let the test pass without exercising the user API.
-func requireUserPath(t *testing.T, r *http.Request, method string) {
+func requireUserPath(t *testing.T, r *http.Request) {
 	t.Helper()
 	want := "/management/v1/user"
-	if method == http.MethodGet {
+	if r.Method == http.MethodGet {
 		want += "/" + softDeletedUserID
 	}
 	if r.URL.Path != want {
-		t.Errorf("%s request path %q, want %q", method, r.URL.Path, want)
+		t.Errorf("%s request path %q, want %q", r.Method, r.URL.Path, want)
 	}
 }
 
@@ -63,7 +63,7 @@ func TestUserProvisionRevivesSoftDeletedUser(t *testing.T) {
 	gets := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		requireUserPath(t, r, r.Method)
+		requireUserPath(t, r)
 		switch r.Method {
 		case http.MethodGet:
 			gets++
@@ -107,7 +107,7 @@ func TestUserProvisionKeepsConflictForLiveUser(t *testing.T) {
 	posts := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		requireUserPath(t, r, r.Method)
+		requireUserPath(t, r)
 		switch r.Method {
 		case http.MethodGet:
 			_, _ = w.Write([]byte(userResponse(softDeletedUserID, "someone-else")))
@@ -136,7 +136,7 @@ func TestUserProvisionKeepsConflictWhenGetFails(t *testing.T) {
 	posts := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		requireUserPath(t, r, r.Method)
+		requireUserPath(t, r)
 		switch r.Method {
 		case http.MethodGet:
 			w.WriteHeader(http.StatusInternalServerError)
