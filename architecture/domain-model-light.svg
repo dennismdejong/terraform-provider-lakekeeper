@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 1256 1104" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-class-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" style="--flow-cycle: 5.006s; width: 1256px; height: 1104px; min-width: 0px;" width="1256" height="1104" xmlns="http://www.w3.org/2000/svg" data-theme="light"><style>
+<svg viewBox="0 0 1256 1224" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-class-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" style="--flow-cycle: 5.006s; width: 1256px; height: 1224px; min-width: 0px;" width="1256" height="1224" xmlns="http://www.w3.org/2000/svg" data-theme="light"><style>
 /*
 JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
 These fixed bytes are shared by the viewer and its SVG/raster exports.
@@ -735,7 +735,7 @@ svg[data-class-ui]:has([data-legend-semantic-kind="composition"]:is(:hover, :foc
 svg[data-class-ui]:has([data-legend-semantic-kind="aggregation"]:is(:hover, :focus-within)) [data-class-relationship]:not([data-class-relationship="aggregation"]) { opacity: 0.15; }
 svg[data-class-ui] [data-node-id][data-class-kind][data-emphasis] &gt; .cl-type { stroke-width: 2.4; }
 :root, svg { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248, 250, 252, 0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251, 191, 36, 0.18); --cloud-stroke: #d97706; --security-fill: rgba(251, 113, 133, 0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; --cl-hue: ; }
-</style><rect x="0" y="0" width="1256" height="1104" fill="#f4f5f7"/><metadata id="archify-software-notices">NOTICE
+</style><rect x="0" y="0" width="1256" height="1224" fill="#f4f5f7"/><metadata id="archify-software-notices">NOTICE
 Archify
 Copyright (c) 2026 tt-a1i (Archify)
 Copyright (c) 2025 Cocoon AI
@@ -1186,9 +1186,9 @@ opened. The complete license is preserved in
         <path data-edge-from="role" data-edge-to="assignee" data-edge-key="8" data-edge-id="role_is_assignee" data-class-relationship="realization" data-composition-points="146.5,292;146.5,376" d="M 146.5 292 L 146.5 376" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 8;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
         <path data-edge-from="server" data-edge-to="scope" data-edge-key="9" data-edge-id="server_is_scope" data-class-relationship="realization" data-composition-points="490.5,50;490.5,26;1245,26;1245,410;1162,410" d="M 490.5 50 L 490.5 34 Q 490.5 26 498.5 26 L 1237 26 Q 1245 26 1245 34 L 1245 402 Q 1245 410 1237 410 L 1162 410" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
         <path data-edge-from="project" data-edge-to="scope" data-edge-key="10" data-edge-id="project_is_scope" data-class-relationship="realization" data-composition-points="490.5,292;490.5,320;790,320;790,423;802,423" d="M 490.5 292 L 490.5 312 Q 490.5 320 498.5 320 L 782 320 Q 790 320 790 328 L 790 417 Q 790 423 796 423 L 802 423" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
-        <path data-edge-from="warehouse" data-edge-to="scope" data-edge-key="11" data-edge-id="warehouse_is_scope" data-class-relationship="realization" data-composition-points="822,292;822,386" d="M 822 292 L 822 386" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
-        <path data-edge-from="role" data-edge-to="scope" data-edge-key="12" data-edge-id="role_is_scope" data-class-relationship="realization" data-composition-points="146.5,292;146.5,350;770,350;770,494;982,494;982,460" d="M 146.5 292 L 146.5 342 Q 146.5 350 154.5 350 L 762 350 Q 770 350 770 358 L 770 486 Q 770 494 778 494 L 974 494 Q 982 494 982 486 L 982 460" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
-        <path data-edge-from="namespace" data-edge-to="scope" data-edge-key="13" data-edge-id="namespace_is_scope" data-class-relationship="realization" data-composition-points="1142,292;1142,386" d="M 1142 292 L 1142 386" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
+        <path data-edge-from="warehouse" data-edge-to="scope" data-edge-key="11" data-edge-id="warehouse_is_scope" data-class-relationship="realization" data-composition-points="822,292;822,376" d="M 822 292 L 822 376" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
+        <path data-edge-from="role" data-edge-to="scope" data-edge-key="12" data-edge-id="role_is_scope" data-class-relationship="realization" data-composition-points="146.5,292;146.5,350;770,350;770,494;982,494;982,470" d="M 146.5 292 L 146.5 342 Q 146.5 350 154.5 350 L 762 350 Q 770 350 770 358 L 770 486 Q 770 494 778 494 L 974 494 Q 982 494 982 486 L 982 470" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
+        <path data-edge-from="namespace" data-edge-to="scope" data-edge-key="13" data-edge-id="namespace_is_scope" data-class-relationship="realization" data-composition-points="1142,292;1142,376" d="M 1142 292 L 1142 376" class="a-default cl-relationship cl-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
         <path data-edge-from="assignment" data-edge-to="assignee" data-edge-label="held by" data-edge-key="14" data-edge-id="assignment_assignee" data-class-relationship="association" data-composition-points="541.75,611;146.5,611;146.5,470" d="M 541.75 611 L 154.5 611 Q 146.5 611 146.5 603 L 146.5 470" class="a-default cl-relationship" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-open)"/>
         <path data-edge-from="assignment" data-edge-to="scope" data-edge-label="at" data-edge-key="15" data-edge-id="assignment_scope" data-class-relationship="association" data-composition-points="770.75,611;1186,611;1186,436;1162,436" d="M 770.75 611 L 1178 611 Q 1186 611 1186 603 L 1186 444 Q 1186 436 1178 436 L 1162 436" class="a-default cl-relationship" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-open)"/>
         <path data-edge-from="assignment" data-edge-to="grant_type" data-edge-label="holds" data-edge-key="16" data-edge-id="assignment_grant_types" data-class-relationship="association" data-composition-points="656.25,668;656.25,752" d="M 656.25 668 L 656.25 752" class="a-default cl-relationship" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#cl-open)"/>
@@ -1363,26 +1363,27 @@ opened. The complete license is preserved in
 
         <g id="node-scope" data-node-id="scope" data-node-label="Scope" tabindex="0" role="button" aria-label="Focus Scope, Where a grant is attached, Interface" aria-pressed="false" data-node-kind="interface" data-node-sublabel="Where a grant is attached" data-node-context="Interface" data-class-kind="interface" class="cl-hue-frontend">
           <title>Scope · Where a grant is attached · Interface</title>
-          <rect x="802" y="386" width="360" height="74" rx="8" class="c-mask"/>
-          <rect x="802" y="386" width="360" height="74" rx="8" class="c-frontend cl-type" data-animate="node" style="--step: 9; --flow-node-name: archify-relay-node-5;" stroke-width="1.2"/>
-          <path class="cl-header c-frontend" stroke="none" d="M 810 386 H 1154 A 8 8 0 0 1 1162 394 V 430 H 802 V 394 A 8 8 0 0 1 810 386 Z"/>
-          <path class="cl-cap" d="M 814 387.4 H 1150" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+          <rect x="802" y="376" width="360" height="94" rx="8" class="c-mask"/>
+          <rect x="802" y="376" width="360" height="94" rx="8" class="c-frontend cl-type" data-animate="node" style="--step: 9; --flow-node-name: archify-relay-node-5;" stroke-width="1.2"/>
+          <path class="cl-header c-frontend" stroke="none" d="M 810 376 H 1154 A 8 8 0 0 1 1162 384 V 420 H 802 V 384 A 8 8 0 0 1 810 376 Z"/>
+          <path class="cl-cap" d="M 814 377.4 H 1150" stroke-width="2.6" stroke-linecap="round" fill="none"/>
           <g aria-hidden="true" class="cl-badge">
-            <rect x="814" y="400" width="16" height="16" rx="4.8" class="cl-badge-chip"/>
-            <text x="822" y="411.5" class="t-frontend cl-badge-letter" font-size="10" font-weight="800" text-anchor="middle">I</text>
+            <rect x="814" y="390" width="16" height="16" rx="4.8" class="cl-badge-chip"/>
+            <text x="822" y="401.5" class="t-frontend cl-badge-letter" font-size="10" font-weight="800" text-anchor="middle">I</text>
           </g>
-          <text x="982" y="402" class="t-muted cl-stereotype" font-size="9.5" text-anchor="middle">«interface»</text>
-          <text data-node-label="" x="982" y="420" class="t-primary" font-size="13.5" font-weight="700" text-anchor="middle">Scope</text>
+          <text x="982" y="392" class="t-muted cl-stereotype" font-size="9.5" text-anchor="middle">«interface»</text>
+          <text data-node-label="" x="982" y="410" class="t-primary" font-size="13.5" font-weight="700" text-anchor="middle">Scope</text>
           <g data-class-compartment="attributes">
-            <line x1="802" y1="430" x2="1162" y2="430" class="cl-rule" stroke-width="1"/>
-            <text data-class-member="attributes" x="814" y="450" class="t-primary cl-member" font-size="11">kind</text><text x="1150" y="450" class="t-muted cl-member cl-type-ref" font-size="11" text-anchor="end">server|project|warehouse|role|namespace</text>
+            <line x1="802" y1="420" x2="1162" y2="420" class="cl-rule" stroke-width="1"/>
+            <text data-class-member="attributes" x="814" y="440" class="t-primary cl-member" font-size="11">kind<tspan class="t-muted cl-punct">:</tspan> <tspan class="t-muted cl-type-ref">server|project|warehouse|role|namespace|tab</tspan></text>
+            <text data-class-member="attributes" data-class-continuation="" x="827.2" y="460" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">le|view</tspan></text>
           </g>
         </g>
 
         <g id="node-grant_type" data-node-id="grant_type" data-node-label="Grant type" tabindex="0" role="button" aria-label="Focus Grant type, Allowed values depend on the scope, Enumeration" aria-pressed="false" data-node-kind="enum" data-node-sublabel="Allowed values depend on the scope" data-node-context="Enumeration" data-class-kind="enum" class="cl-hue-messagebus">
           <title>Grant type · Allowed values depend on the scope · Enumeration</title>
-          <rect x="506.25" y="752" width="300" height="294" rx="8" class="c-mask"/>
-          <rect x="506.25" y="752" width="300" height="294" rx="8" class="c-messagebus cl-type" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.2"/>
+          <rect x="506.25" y="752" width="300" height="414" rx="8" class="c-mask"/>
+          <rect x="506.25" y="752" width="300" height="414" rx="8" class="c-messagebus cl-type" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.2"/>
           <path class="cl-header c-messagebus" stroke="none" d="M 514.25 752 H 798.25 A 8 8 0 0 1 806.25 760 V 796 H 506.25 V 760 A 8 8 0 0 1 514.25 752 Z"/>
           <path class="cl-cap" d="M 518.25 753.4 H 794.25" stroke-width="2.6" stroke-linecap="round" fill="none"/>
           <g aria-hidden="true" class="cl-badge">
@@ -1405,6 +1406,12 @@ opened. The complete license is preserved in
             <text data-class-member="attributes" x="518.25" y="996" class="t-primary cl-member" font-size="11">namespace<tspan class="t-muted cl-punct">:</tspan> <tspan class="t-muted cl-type-ref">ownership</tspan><tspan class="t-muted cl-punct">,</tspan> pass_grants<tspan class="t-muted cl-punct">,</tspan></text>
             <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1016" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">manage_grants, describe, select,</tspan></text>
             <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1036" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">create, write, modify, manage_tags</tspan></text>
+            <rect x="510.25" y="1042" width="292" height="58" rx="4" class="cl-zebra"/><text data-class-member="attributes" x="518.25" y="1056" class="t-primary cl-member" font-size="11">table<tspan class="t-muted cl-punct">:</tspan> <tspan class="t-muted cl-type-ref">ownership</tspan><tspan class="t-muted cl-punct">,</tspan> pass_grants<tspan class="t-muted cl-punct">,</tspan></text>
+            <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1076" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">manage_grants, describe, select,</tspan></text>
+            <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1096" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">write, modify, manage_tags</tspan></text>
+            <text data-class-member="attributes" x="518.25" y="1116" class="t-primary cl-member" font-size="11">view<tspan class="t-muted cl-punct">:</tspan> <tspan class="t-muted cl-type-ref">ownership</tspan><tspan class="t-muted cl-punct">,</tspan> pass_grants<tspan class="t-muted cl-punct">,</tspan></text>
+            <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1136" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">manage_grants, describe, select,</tspan></text>
+            <text data-class-member="attributes" data-class-continuation="" x="531.45" y="1156" class="t-primary cl-member" font-size="11"><tspan class="t-muted cl-type-ref">write, modify, manage_tags</tspan></text>
           </g>
         </g>
 
@@ -1448,22 +1455,22 @@ opened. The complete license is preserved in
 
         <!-- Legend -->
         <g data-legend="">
-          <text x="24" y="1068" class="t-primary" font-size="12" font-weight="650">Legend</text>
-          <g data-legend-semantic-kind="association" data-legend-x="24" data-legend-baseline="1088" data-legend-width="124">
-            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Association" x="18" y="1073" width="136" height="22" rx="11"/><path d="M 26 1084 L 56 1084" class="a-default cl-relationship" stroke-width="1.5" marker-end="url(#cl-open)"/>
-            <text x="66" y="1088" class="t-muted" font-size="12" font-weight="500">Association</text>
+          <text x="24" y="1188" class="t-primary" font-size="12" font-weight="650">Legend</text>
+          <g data-legend-semantic-kind="association" data-legend-x="24" data-legend-baseline="1208" data-legend-width="124">
+            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Association" x="18" y="1193" width="136" height="22" rx="11"/><path d="M 26 1204 L 56 1204" class="a-default cl-relationship" stroke-width="1.5" marker-end="url(#cl-open)"/>
+            <text x="66" y="1208" class="t-muted" font-size="12" font-weight="500">Association</text>
           </g>
-          <g data-legend-semantic-kind="inheritance" data-legend-x="170" data-legend-baseline="1088" data-legend-width="102">
-            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Inherits" x="164" y="1073" width="114" height="22" rx="11"/><path d="M 172 1084 L 202 1084" class="a-default cl-relationship" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
-            <text x="212" y="1088" class="t-muted" font-size="12" font-weight="500">Inherits</text>
+          <g data-legend-semantic-kind="inheritance" data-legend-x="170" data-legend-baseline="1208" data-legend-width="102">
+            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Inherits" x="164" y="1193" width="114" height="22" rx="11"/><path d="M 172 1204 L 202 1204" class="a-default cl-relationship" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
+            <text x="212" y="1208" class="t-muted" font-size="12" font-weight="500">Inherits</text>
           </g>
-          <g data-legend-semantic-kind="realization" data-legend-x="294" data-legend-baseline="1088" data-legend-width="117">
-            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Implements" x="288" y="1073" width="129" height="22" rx="11"/><path d="M 296 1084 L 326 1084" class="a-default cl-relationship cl-dashed" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
-            <text x="336" y="1088" class="t-muted" font-size="12" font-weight="500">Implements</text>
+          <g data-legend-semantic-kind="realization" data-legend-x="294" data-legend-baseline="1208" data-legend-width="117">
+            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Implements" x="288" y="1193" width="129" height="22" rx="11"/><path d="M 296 1204 L 326 1204" class="a-default cl-relationship cl-dashed" stroke-width="1.5" marker-end="url(#cl-triangle)"/>
+            <text x="336" y="1208" class="t-muted" font-size="12" font-weight="500">Implements</text>
           </g>
-          <g data-legend-semantic-kind="composition" data-legend-x="433" data-legend-baseline="1088" data-legend-width="124">
-            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Composition" x="427" y="1073" width="136" height="22" rx="11"/><path d="M 435 1084 L 465 1084" class="a-default cl-relationship" stroke-width="1.5" marker-start="url(#cl-diamond-filled)"/>
-            <text x="475" y="1088" class="t-muted" font-size="12" font-weight="500">Composition</text>
+          <g data-legend-semantic-kind="composition" data-legend-x="433" data-legend-baseline="1208" data-legend-width="124">
+            <rect class="cl-legend-hit" tabindex="0" role="img" aria-label="Composition" x="427" y="1193" width="136" height="22" rx="11"/><path d="M 435 1204 L 465 1204" class="a-default cl-relationship" stroke-width="1.5" marker-start="url(#cl-diamond-filled)"/>
+            <text x="475" y="1208" class="t-muted" font-size="12" font-weight="500">Composition</text>
           </g>
         </g>
       </svg>

@@ -3,14 +3,14 @@
   "diagram_type": "class",
   "meta": {
     "title": "Domain model: what the provider manages",
-    "output": ".archify/class-domain-model-20261209-120501/domain-model.html",
+    "output": ".archify/class-domain-model-20261214-224441/domain-model.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "884dd6255f6ee4178a166c3ef0a852938ab85b9e"
+      "revision": "3956b102f6012849484063b020ee4487f1adfd17"
     }
   },
   "layout": {
@@ -293,7 +293,7 @@
       "attributes": [
         {
           "name": "kind",
-          "type": "server|project|warehouse|role|namespace"
+          "type": "server|project|warehouse|role|namespace|table|view"
         }
       ],
       "sources": [
@@ -339,6 +339,14 @@
         {
           "name": "namespace",
           "type": "ownership, pass_grants, manage_grants, describe, select, create, write, modify, manage_tags"
+        },
+        {
+          "name": "table",
+          "type": "ownership, pass_grants, manage_grants, describe, select, write, modify, manage_tags"
+        },
+        {
+          "name": "view",
+          "type": "ownership, pass_grants, manage_grants, describe, select, write, modify, manage_tags"
         }
       ],
       "sources": [
@@ -350,8 +358,8 @@
         },
         {
           "path": "internal/provider/resource_namespace_role_assignment.go",
-          "line": 8,
-          "end_line": 21,
+          "line": 22,
+          "end_line": 24,
           "label": "namespace grant types"
         }
       ]
@@ -545,8 +553,8 @@
       "dot": "amber",
       "title": "Assignment resources",
       "items": [
-        "Server, project, warehouse and role scopes: one resource for a role assignee and one for a user assignee",
-        "Namespace scope: a role assignee only (lakekeeper_namespace_role_assignment)",
+        "Every scope has a role-assignment and a user-assignment resource",
+        "Server, project, warehouse, role, namespace, table and view scopes",
         "Each manages one assignee's grants at one scope; other assignees' grants are left alone"
       ]
     }

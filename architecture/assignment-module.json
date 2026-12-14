@@ -3,14 +3,14 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Assignment module: descriptor, reconcile and scope adapters",
-    "output": ".archify/architecture-assignment-module-20261209-120333/assignment-module.html",
+    "output": ".archify/architecture-assignment-module-20261214-224314/assignment-module.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "884dd6255f6ee4178a166c3ef0a852938ab85b9e"
+      "revision": "3956b102f6012849484063b020ee4487f1adfd17"
     }
   },
   "components": [
@@ -19,7 +19,7 @@
       "type": "frontend",
       "label": "Assignment resources",
       "sublabel": "resource_*_assignment.go",
-      "tag": "9 resources",
+      "tag": "14 resources",
       "pos": [
         40,
         40
@@ -36,10 +36,10 @@
           "label": "project role assignment"
         },
         {
-          "path": "internal/provider/resource_namespace_role_assignment.go",
-          "line": 3,
-          "end_line": 21,
-          "label": "namespace role assignment"
+          "path": "internal/provider/resource_table_role_assignment.go",
+          "line": 8,
+          "end_line": 36,
+          "label": "table role assignment"
         },
         {
           "path": "internal/provider/registry.go",
@@ -119,11 +119,11 @@
       "label": "Read direct grants",
       "sublabel": "all assignees at the scope",
       "pos": [
-        310,
+        250,
         300
       ],
       "size": [
-        160,
+        130,
         64
       ],
       "sources": [
@@ -147,11 +147,11 @@
       "label": "Keep this assignee's",
       "sublabel": "same kind and ID",
       "pos": [
-        510,
+        410,
         300
       ],
       "size": [
-        160,
+        130,
         64
       ],
       "sources": [
@@ -169,11 +169,11 @@
       "label": "Compare with config",
       "sublabel": "revokes and grants",
       "pos": [
-        710,
+        570,
         300
       ],
       "size": [
-        160,
+        130,
         64
       ],
       "sources": [
@@ -192,11 +192,11 @@
       "sublabel": "ApplyGrants, one request",
       "tag": "atomic",
       "pos": [
-        960,
+        730,
         300
       ],
       "size": [
-        170,
+        130,
         64
       ],
       "sources": [
@@ -225,7 +225,7 @@
         480
       ],
       "size": [
-        1090,
+        820,
         64
       ],
       "sources": [
@@ -247,13 +247,13 @@
       "id": "server",
       "type": "backend",
       "label": "Server adapter",
-      "sublabel": "Get/UpdateServerAssignments",
+      "sublabel": "Get/Update assignments",
       "pos": [
         40,
         640
       ],
       "size": [
-        190,
+        106,
         64
       ],
       "sources": [
@@ -269,13 +269,13 @@
       "id": "project",
       "type": "backend",
       "label": "Project adapter",
-      "sublabel": "Get/UpdateProjectAssignments",
+      "sublabel": "Get/Update assignments",
       "pos": [
-        265,
+        158,
         640
       ],
       "size": [
-        190,
+        106,
         64
       ],
       "sources": [
@@ -291,13 +291,13 @@
       "id": "warehouse",
       "type": "backend",
       "label": "Warehouse adapter",
-      "sublabel": "Get/UpdateWarehouseAssignments",
+      "sublabel": "Get/Update assignments",
       "pos": [
-        490,
+        276,
         640
       ],
       "size": [
-        190,
+        106,
         64
       ],
       "sources": [
@@ -313,13 +313,13 @@
       "id": "role",
       "type": "backend",
       "label": "Role adapter",
-      "sublabel": "Get/UpdateRoleAssignments",
+      "sublabel": "Get/Update assignments",
       "pos": [
-        715,
+        394,
         640
       ],
       "size": [
-        190,
+        106,
         64
       ],
       "sources": [
@@ -335,13 +335,13 @@
       "id": "namespace",
       "type": "backend",
       "label": "Namespace adapter",
-      "sublabel": "Get/UpdateNamespaceAssignments",
+      "sublabel": "Get/Update assignments",
       "pos": [
-        940,
+        512,
         640
       ],
       "size": [
-        190,
+        106,
         64
       ],
       "sources": [
@@ -350,6 +350,50 @@
           "line": 1,
           "end_line": 37,
           "label": "namespaceScopeAdapter"
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "type": "backend",
+      "label": "Table adapter",
+      "sublabel": "Get/Update assignments",
+      "pos": [
+        630,
+        640
+      ],
+      "size": [
+        106,
+        64
+      ],
+      "sources": [
+        {
+          "path": "internal/provider/assignment_adapter_table.go",
+          "line": 1,
+          "end_line": 39,
+          "label": "tableScopeAdapter"
+        }
+      ]
+    },
+    {
+      "id": "view",
+      "type": "backend",
+      "label": "View adapter",
+      "sublabel": "Get/Update assignments",
+      "pos": [
+        748,
+        640
+      ],
+      "size": [
+        106,
+        64
+      ],
+      "sources": [
+        {
+          "path": "internal/provider/assignment_adapter_view.go",
+          "line": 1,
+          "end_line": 39,
+          "label": "viewScopeAdapter"
         }
       ]
     },
@@ -363,21 +407,15 @@
         790
       ],
       "size": [
-        1090,
+        820,
         64
       ],
       "sources": [
         {
           "path": "internal/provider/api/permissions.go",
           "line": 125,
-          "end_line": 143,
-          "label": "server assignments"
-        },
-        {
-          "path": "internal/provider/api/permissions.go",
-          "line": 148,
-          "end_line": 166,
-          "label": "project assignments"
+          "end_line": 305,
+          "label": "server, project, table and view assignments"
         },
         {
           "path": "internal/provider/api/namespaces.go",
@@ -393,7 +431,7 @@
       "label": "Lakekeeper server",
       "sublabel": "permissions API",
       "pos": [
-        490,
+        335,
         930
       ],
       "size": [
@@ -429,7 +467,9 @@
         "project",
         "warehouse",
         "role",
-        "namespace"
+        "namespace",
+        "table",
+        "view"
       ]
     }
   ],
@@ -512,6 +552,14 @@
       "to": "namespace"
     },
     {
+      "from": "adapter",
+      "to": "table"
+    },
+    {
+      "from": "adapter",
+      "to": "view"
+    },
+    {
       "id": "server-to-api",
       "from": "server",
       "to": "apiclient"
@@ -534,6 +582,14 @@
     {
       "id": "namespace-to-api",
       "from": "namespace",
+      "to": "apiclient"
+    },
+    {
+      "from": "table",
+      "to": "apiclient"
+    },
+    {
+      "from": "view",
       "to": "apiclient"
     },
     {
