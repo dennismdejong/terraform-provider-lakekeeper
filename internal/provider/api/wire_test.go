@@ -62,17 +62,19 @@ var wireRoutes = map[string]string{
 	"GET /lakekeeper/v1/w1/namespaces/sales%1Fbronze/generic-tables":    `{"identifiers":[{"namespace":["sales","bronze"],"name":"gt","id":"g1","format":"lance"}]}`,
 	"GET /lakekeeper/v1/w1/namespaces/sales%1Fbronze/generic-tables/gt": `{"table":{"name":"gt","format":"lance","base-location":"s3://b/p","doc":"a doc","properties":{"owner":"me"},"protected":false}}`,
 
-	"GET /management/v1/permissions/server/assignments":       `{"assignments":[{"type":"operator","user":"u1"},{"type":"admin","role":"r1"}]}`,
-	"GET /management/v1/permissions/project/assignments":      `{"project-id":"p1","assignments":[{"type":"project_admin","user":"u1"},{"type":"select","role":"r1"}]}`,
-	"GET /management/v1/permissions/project/p1/assignments":   `{"project-id":"p1","assignments":[{"type":"project_admin","user":"u1"},{"type":"select","role":"r1"}]}`,
-	"GET /management/v1/permissions/project/access":           `{"allowed-actions":["create_warehouse","list_roles"]}`,
-	"GET /management/v1/permissions/project/p1/access":        `{"allowed-actions":["create_warehouse","list_roles"]}`,
-	"GET /management/v1/permissions/warehouse/w1/assignments": `{"assignments":[{"type":"ownership","user":"u1"},{"type":"describe","role":"r1"}]}`,
-	"GET /management/v1/permissions/warehouse/w1/access":      `{"allowed-actions":["create_namespace","get_config"]}`,
-	"GET /management/v1/permissions/warehouse/w1":             `{"managed-access":true}`,
-	"GET /management/v1/permissions/role/r1/assignments":      `{"assignments":[{"type":"ownership","user":"u1"},{"type":"assignee","role":"r2"}]}`,
-	"GET /management/v1/permissions/namespace/n1/assignments": `{"assignments":[{"type":"select","role":"r1"},{"type":"describe","user":"u1"}]}`,
-	"GET /management/v1/permissions/namespace/n1":             `{"managed-access":true,"managed-access-inherited":false}`,
+	"GET /management/v1/permissions/server/assignments":                `{"assignments":[{"type":"operator","user":"u1"},{"type":"admin","role":"r1"}]}`,
+	"GET /management/v1/permissions/project/assignments":               `{"project-id":"p1","assignments":[{"type":"project_admin","user":"u1"},{"type":"select","role":"r1"}]}`,
+	"GET /management/v1/permissions/project/p1/assignments":            `{"project-id":"p1","assignments":[{"type":"project_admin","user":"u1"},{"type":"select","role":"r1"}]}`,
+	"GET /management/v1/permissions/project/access":                    `{"allowed-actions":["create_warehouse","list_roles"]}`,
+	"GET /management/v1/permissions/project/p1/access":                 `{"allowed-actions":["create_warehouse","list_roles"]}`,
+	"GET /management/v1/permissions/warehouse/w1/assignments":          `{"assignments":[{"type":"ownership","user":"u1"},{"type":"describe","role":"r1"}]}`,
+	"GET /management/v1/permissions/warehouse/w1/access":               `{"allowed-actions":["create_namespace","get_config"]}`,
+	"GET /management/v1/permissions/warehouse/w1":                      `{"managed-access":true}`,
+	"GET /management/v1/permissions/role/r1/assignments":               `{"assignments":[{"type":"ownership","user":"u1"},{"type":"assignee","role":"r2"}]}`,
+	"GET /management/v1/permissions/namespace/n1/assignments":          `{"assignments":[{"type":"select","role":"r1"},{"type":"describe","user":"u1"}]}`,
+	"GET /management/v1/permissions/namespace/n1":                      `{"managed-access":true,"managed-access-inherited":false}`,
+	"GET /management/v1/permissions/warehouse/w1/table/t1/assignments": `{"assignments":[{"type":"select","role":"r1"},{"type":"describe","user":"u1"}]}`,
+	"GET /management/v1/permissions/warehouse/w1/view/v1/assignments":  `{"assignments":[{"type":"select","role":"r1"},{"type":"describe","user":"u1"}]}`,
 
 	"POST /management/v1/action/batch-check":        `{"results":[{"allowed":false}]}`,
 	"GET /catalog/v1/w1/namespaces/sales\x1fbronze": `{"namespace":["sales","bronze"],"properties":{"owner":"me"}}`,
@@ -286,6 +288,14 @@ func TestWire(t *testing.T) {
 		return none(c.UpdateNamespaceAssignments(ctx, "n1", writes, deletes))
 	})
 	step("UpdateNamespaceAssignments deletes only", func() (any, error) { return none(c.UpdateNamespaceAssignments(ctx, "n1", nil, deletes)) })
+	step("GetTableAssignments", func() (any, error) { return c.GetTableAssignments(ctx, "w1", "t1") })
+	step("UpdateTableAssignments", func() (any, error) {
+		return none(c.UpdateTableAssignments(ctx, "w1", "t1", writes, deletes))
+	})
+	step("GetViewAssignments", func() (any, error) { return c.GetViewAssignments(ctx, "w1", "v1") })
+	step("UpdateViewAssignments", func() (any, error) {
+		return none(c.UpdateViewAssignments(ctx, "w1", "v1", writes, deletes))
+	})
 
 	step("ListNamespaces", func() (any, error) { return c.ListNamespaces(ctx, "w1", nil) })
 	step("ListNamespaces with parent", func() (any, error) { return c.ListNamespaces(ctx, "w1", []string{"sales"}) })

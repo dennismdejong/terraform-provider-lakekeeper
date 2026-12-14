@@ -12,10 +12,13 @@ var namespaceRoleAssignment = assignmentDescriptor{
 	Scope:        uuidAttribute(namespaceIDAttributeName, "The ID of the namespace, available as `lakekeeper_namespace.<name>.namespace_id`."),
 	AssigneeKind: roleAssignee,
 	Assignee:     uuidAttribute("role_id", "The ID of the role."),
-	// The api package has no namespace grant type constants.
-	GrantTypes: []string{"ownership", "pass_grants", "manage_grants", "describe", "select", "create", "write", "modify", "manage_tags"},
+	GrantTypes:   namespaceGrantTypes,
 	Notes: "Requires Lakekeeper's OpenFGA authorization backend. " +
 		"Namespace grants apply to descendants according to Lakekeeper's authorization model. " +
 		"A missing permissions endpoint is an error, including with allow-all.",
 	NewAdapter: newNamespaceScopeAdapter,
 }
+
+// namespaceGrantTypes lists the grant types at the namespace scope, shared by
+// the namespace role and user assignment resources.
+var namespaceGrantTypes = []string{"ownership", "pass_grants", "manage_grants", "describe", "select", "create", "write", "modify", "manage_tags"}

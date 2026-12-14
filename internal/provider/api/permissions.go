@@ -23,7 +23,7 @@ func UserAssignee(id string) Assignee { return Assignee{Type: AssigneeTypeUser, 
 func RoleAssignee(id string) Assignee { return Assignee{Type: AssigneeTypeRole, ID: id} }
 
 // Assignment grants a permission on an entity (server, project, warehouse,
-// role or namespace) to an assignee. Assignment holds one of the
+// role, namespace, table or view) to an assignee. Assignment holds one of the
 // <Entity>Assignment* constants for that entity.
 type Assignment struct {
 	Assignee   Assignee
@@ -254,4 +254,52 @@ func (c *Client) UpdateRoleAssignments(ctx context.Context, roleID string, write
 	resp, err := c.sdk.PermissionsOpenfgaAPI.UpdateRoleAssignmentsById(ctx, roleID).
 		UpdateRoleAssignmentsRequest(managementv1.UpdateRoleAssignmentsRequest{Writes: w, Deletes: d}).Execute()
 	return wrapGenErr("update role assignments", resp, err)
+}
+
+// ---------------------------------------------------------------------------
+// Table
+
+// GetTableAssignments lists all direct assignments on a table.
+func (c *Client) GetTableAssignments(ctx context.Context, warehouseID, tableID string) ([]Assignment, error) {
+	r, resp, err := c.sdk.PermissionsOpenfgaAPI.GetTableAssignmentsById(ctx, warehouseID, tableID).Execute()
+	if err != nil {
+		return nil, wrapGenErr("get table assignments", resp, err)
+	}
+	return assignmentsFromSDK("table", r.Assignments)
+}
+
+// UpdateTableAssignments adds writes and removes deletes in one request.
+// Empty lists are omitted from the request.
+func (c *Client) UpdateTableAssignments(ctx context.Context, warehouseID, tableID string, writes, deletes []Assignment) error {
+	w, d, err := writesAndDeletes[managementv1.TableAssignment](writes, deletes)
+	if err != nil {
+		return err
+	}
+	resp, err := c.sdk.PermissionsOpenfgaAPI.UpdateTableAssignmentsById(ctx, warehouseID, tableID).
+		UpdateTableAssignmentsRequest(managementv1.UpdateTableAssignmentsRequest{Writes: w, Deletes: d}).Execute()
+	return wrapGenErr("update table assignments", resp, err)
+}
+
+// ---------------------------------------------------------------------------
+// View
+
+// GetViewAssignments lists all direct assignments on a view.
+func (c *Client) GetViewAssignments(ctx context.Context, warehouseID, viewID string) ([]Assignment, error) {
+	r, resp, err := c.sdk.PermissionsOpenfgaAPI.GetViewAssignmentsById(ctx, warehouseID, viewID).Execute()
+	if err != nil {
+		return nil, wrapGenErr("get view assignments", resp, err)
+	}
+	return assignmentsFromSDK("view", r.Assignments)
+}
+
+// UpdateViewAssignments adds writes and removes deletes in one request.
+// Empty lists are omitted from the request.
+func (c *Client) UpdateViewAssignments(ctx context.Context, warehouseID, viewID string, writes, deletes []Assignment) error {
+	w, d, err := writesAndDeletes[managementv1.ViewAssignment](writes, deletes)
+	if err != nil {
+		return err
+	}
+	resp, err := c.sdk.PermissionsOpenfgaAPI.UpdateViewAssignmentsById(ctx, warehouseID, viewID).
+		UpdateViewAssignmentsRequest(managementv1.UpdateViewAssignmentsRequest{Writes: w, Deletes: d}).Execute()
+	return wrapGenErr("update view assignments", resp, err)
 }

@@ -54,6 +54,30 @@ const (
 	RoleAssignmentAssignee  = "assignee"
 )
 
+// Table assignments.
+const (
+	TableAssignmentOwnership    = "ownership"
+	TableAssignmentPassGrants   = "pass_grants"
+	TableAssignmentManageGrants = "manage_grants"
+	TableAssignmentDescribe     = "describe"
+	TableAssignmentSelect       = "select"
+	TableAssignmentWrite        = "write"
+	TableAssignmentModify       = "modify"
+	TableAssignmentManageTags   = "manage_tags"
+)
+
+// View assignments.
+const (
+	ViewAssignmentOwnership    = "ownership"
+	ViewAssignmentPassGrants   = "pass_grants"
+	ViewAssignmentManageGrants = "manage_grants"
+	ViewAssignmentDescribe     = "describe"
+	ViewAssignmentSelect       = "select"
+	ViewAssignmentWrite        = "write"
+	ViewAssignmentModify       = "modify"
+	ViewAssignmentManageTags   = "manage_tags"
+)
+
 // Project actions, as returned by the project access endpoint.
 const (
 	ProjectActionCreateWarehouse       = "create_warehouse"

@@ -236,6 +236,16 @@ func TestGetAssignmentsRejectsMalformedResponses(t *testing.T) {
 			} else if _, ok := errors.AsType[*Error](err); !ok {
 				t.Errorf("GetNamespaceAssignments: %T is not an *Error", err)
 			}
+			if got, err := c.GetTableAssignments(t.Context(), "w", "t"); err == nil {
+				t.Errorf("GetTableAssignments accepted it: %+v", got)
+			} else if _, ok := errors.AsType[*Error](err); !ok {
+				t.Errorf("GetTableAssignments: %T is not an *Error", err)
+			}
+			if got, err := c.GetViewAssignments(t.Context(), "w", "v"); err == nil {
+				t.Errorf("GetViewAssignments accepted it: %+v", got)
+			} else if _, ok := errors.AsType[*Error](err); !ok {
+				t.Errorf("GetViewAssignments: %T is not an *Error", err)
+			}
 		})
 	}
 
@@ -245,6 +255,12 @@ func TestGetAssignmentsRejectsMalformedResponses(t *testing.T) {
 	}
 	if got, err := c.GetNamespaceAssignments(t.Context(), "n"); err != nil || got == nil || len(got) != 0 {
 		t.Errorf("GetNamespaceAssignments with an empty list: %+v, %v", got, err)
+	}
+	if got, err := c.GetTableAssignments(t.Context(), "w", "t"); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("GetTableAssignments with an empty list: %+v, %v", got, err)
+	}
+	if got, err := c.GetViewAssignments(t.Context(), "w", "v"); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("GetViewAssignments with an empty list: %+v, %v", got, err)
 	}
 }
 

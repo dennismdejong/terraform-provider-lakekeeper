@@ -42,7 +42,7 @@ The internal ID is the identity attributes joined with `/` in this order: `Extra
 
 ### New grant type
 
-1. **Add the constant** to the scope's block in [`api/constants.go`](../internal/provider/api/constants.go), e.g. `WarehouseAssignment<Name>`. Namespace grant types have no constants; they are string literals in the descriptor in [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go).
+1. **Add the constant** to the scope's block in [`api/constants.go`](../internal/provider/api/constants.go), e.g. `WarehouseAssignment<Name>`. Namespace grant types have no constants; they are string literals in `namespaceGrantTypes` in [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go).
 
 2. **Add it to the scope's grant type list.** The role and user resources at one scope share one list, so both get the new grant type:
 
@@ -52,7 +52,9 @@ The internal ID is the identity attributes joined with `/` in this order: `Extra
    | project | `projectGrantTypes` | [`resource_project_role_assignment.go`](../internal/provider/resource_project_role_assignment.go) |
    | warehouse | `warehouseGrantTypes` | [`resource_warehouse_role_assignment.go`](../internal/provider/resource_warehouse_role_assignment.go) |
    | role | `roleGrantTypes` | [`resource_role_role_assignment.go`](../internal/provider/resource_role_role_assignment.go) |
-   | namespace | `GrantTypes` literal | [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go) |
+   | namespace | `namespaceGrantTypes` | [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go) |
+   | table | `tableGrantTypes` | [`resource_table_role_assignment.go`](../internal/provider/resource_table_role_assignment.go) |
+   | view | `viewGrantTypes` | [`resource_view_role_assignment.go`](../internal/provider/resource_view_role_assignment.go) |
 
 3. **Update the unit test** that lists the scope's allowed grant types, e.g. `TestWarehouseAssignmentSchema` in [`assignment_warehouse_unit_test.go`](../internal/provider/assignment_warehouse_unit_test.go), `TestServerAssignmentSchema` in [`assignment_server_unit_test.go`](../internal/provider/assignment_server_unit_test.go) or `TestRoleAssignmentSchemas` in [`assignment_role_unit_test.go`](../internal/provider/assignment_role_unit_test.go). Run `make test`.
 
@@ -62,7 +64,7 @@ The internal ID is the identity attributes joined with `/` in this order: `Extra
 
 Below, `<type>` is the new resource type name without `lakekeeper_`, for example `namespace_user_assignment`.
 
-1. **Create `internal/provider/resource_<type>.go`.** Copy [`resource_warehouse_user_assignment.go`](../internal/provider/resource_warehouse_user_assignment.go) for a user assignee, or [`resource_warehouse_role_assignment.go`](../internal/provider/resource_warehouse_role_assignment.go) for a role. For a scope with `ExtraIDParts`, copy [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go). Reuse the scope's existing `GrantTypes` list and `NewAdapter`; only `TypeName`, `AssigneeKind` and `Assignee` change.
+1. **Create `internal/provider/resource_<type>.go`.** Copy [`resource_warehouse_user_assignment.go`](../internal/provider/resource_warehouse_user_assignment.go) for a user assignee, or [`resource_warehouse_role_assignment.go`](../internal/provider/resource_warehouse_role_assignment.go) for a role. For a scope with `ExtraIDParts`, copy [`resource_namespace_role_assignment.go`](../internal/provider/resource_namespace_role_assignment.go), following the pattern of [`resource_table_user_assignment.go`](../internal/provider/resource_table_user_assignment.go). Reuse the scope's existing `GrantTypes` list and `NewAdapter`; only `TypeName`, `AssigneeKind` and `Assignee` change.
    - Build identity attributes with the helpers in [`assignment_validators.go`](../internal/provider/assignment_validators.go): `uuidAttribute` for role, warehouse and namespace IDs, `projectIDAttribute` for `project_id`, `userIDAttribute` for a user (`<idp>~<subject>`).
    - Use the `*IDAttributeName` constants there for the scope and `ExtraIDParts`, because the scope adapter reads the scope by those names.
 

@@ -21,6 +21,8 @@ const (
 	projectIDAttributeName   = "project_id"
 	warehouseIDAttributeName = "warehouse_id"
 	namespaceIDAttributeName = "namespace_id"
+	tableIDAttributeName     = "table_id"
+	viewIDAttributeName      = "view_id"
 	roleIDAttributeName      = "role_id"
 )
 

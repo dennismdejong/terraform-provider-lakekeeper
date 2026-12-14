@@ -256,6 +256,10 @@ func CreateView(t *testing.T, projectID string, warehouse *api.Warehouse, namesp
 	t.Cleanup(func() {
 		ctx := context.Background()
 		if _, err := TestLakekeeperClient.SetViewProtection(ctx, warehouse.ID, id, false); err != nil {
+			if api.IsNotFound(err) {
+				// The test dropped the view outside Terraform.
+				return
+			}
 			t.Errorf("could not unprotect test view: %v", err)
 		}
 		if err := cat.DropView(ctx, ident); err != nil {
