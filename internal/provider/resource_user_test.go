@@ -10,10 +10,13 @@ import (
 
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/testutil"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func TestAccLakekeeperUser_basic(t *testing.T) {
@@ -229,12 +232,18 @@ func TestAccLakekeeperUser_recreateAfterDelete(t *testing.T) {
 	}
 	`, rID, rName)
 
+	// Reviving a tombstone keeps the original created_at.
+	createdAt := statecheck.CompareValue(compare.ValuesSame())
+
 	resource.ParallelTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckLakekeeperUserDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
+				ConfigStateChecks: []statecheck.StateCheck{
+					createdAt.AddStateValue("lakekeeper_user.foo", tfjsonpath.New("created_at")),
+				},
 			},
 			{
 				PreConfig: func() {
@@ -244,6 +253,9 @@ func TestAccLakekeeperUser_recreateAfterDelete(t *testing.T) {
 				},
 				Config: config,
 				Check:  resource.TestCheckResourceAttr("lakekeeper_user.foo", "id", rID),
+				ConfigStateChecks: []statecheck.StateCheck{
+					createdAt.AddStateValue("lakekeeper_user.foo", tfjsonpath.New("created_at")),
+				},
 			},
 		},
 	})

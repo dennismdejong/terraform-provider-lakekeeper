@@ -285,6 +285,9 @@ func (r *lakekeeperUserResource) provisionUser(ctx context.Context, req api.Prov
 	// A 409 means a row with this ID exists, visible or not. Only a 404 keeps
 	// it from being a live user, which stays a conflict.
 	if _, getErr := r.client.GetUser(ctx, *req.ID); !api.IsNotFound(getErr) {
+		if getErr != nil {
+			return nil, fmt.Errorf("%w (checking for a soft-deleted user: %v)", err, getErr)
+		}
 		return nil, err
 	}
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
@@ -36,6 +37,19 @@ func newUserResourceFor(t *testing.T, handler http.HandlerFunc) *lakekeeperUserR
 	return &lakekeeperUserResource{client: client}
 }
 
+// requireUserPath keeps a handler from answering a request aimed at another
+// endpoint, which would let the test pass without exercising the user API.
+func requireUserPath(t *testing.T, r *http.Request, method string) {
+	t.Helper()
+	want := "/management/v1/user"
+	if method == http.MethodGet {
+		want += "/" + softDeletedUserID
+	}
+	if r.URL.Path != want {
+		t.Errorf("%s request path %q, want %q", method, r.URL.Path, want)
+	}
+}
+
 func provisionRequest() api.ProvisionUserRequest {
 	id, name, email, userType := softDeletedUserID, "revived", "revived@example.com", api.UserTypeHuman
 	return api.ProvisionUserRequest{ID: &id, Name: &name, Email: &email, UserType: &userType}
@@ -49,6 +63,7 @@ func TestUserProvisionRevivesSoftDeletedUser(t *testing.T) {
 	gets := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		requireUserPath(t, r, r.Method)
 		switch r.Method {
 		case http.MethodGet:
 			gets++
@@ -92,6 +107,7 @@ func TestUserProvisionKeepsConflictForLiveUser(t *testing.T) {
 	posts := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		requireUserPath(t, r, r.Method)
 		switch r.Method {
 		case http.MethodGet:
 			_, _ = w.Write([]byte(userResponse(softDeletedUserID, "someone-else")))
@@ -120,6 +136,7 @@ func TestUserProvisionKeepsConflictWhenGetFails(t *testing.T) {
 	posts := 0
 	r := newUserResourceFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		requireUserPath(t, r, r.Method)
 		switch r.Method {
 		case http.MethodGet:
 			w.WriteHeader(http.StatusInternalServerError)
@@ -131,8 +148,12 @@ func TestUserProvisionKeepsConflictWhenGetFails(t *testing.T) {
 		}
 	})
 
-	if _, err := r.provisionUser(context.Background(), provisionRequest()); api.StatusCode(err) != http.StatusConflict {
+	_, err := r.provisionUser(context.Background(), provisionRequest())
+	if status := api.StatusCode(err); status != http.StatusConflict {
 		t.Errorf("want the 409 conflict, got %v", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "database is down") {
+		t.Errorf("want the failed probe in the error, got %v", err)
 	}
 	if posts != 1 {
 		t.Errorf("want one create attempt, got %d", posts)
