@@ -3,14 +3,14 @@
   "diagram_type": "sequence",
   "meta": {
     "title": "Apply sequence: one terraform apply through the provider",
-    "output": ".archify/sequence-apply-sequence-20261209-120325/apply-sequence.html",
+    "output": ".archify/sequence-apply-sequence-20261214-220039/apply-sequence.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "884dd6255f6ee4178a166c3ef0a852938ab85b9e"
+      "revision": "79306de43513f3df068e8eede4e68739897677e3"
     }
   },
   "participants": [
@@ -36,20 +36,20 @@
       "sources": [
         {
           "path": "internal/provider/provider.go",
-          "line": 102,
-          "end_line": 222,
-          "label": "Configure reads endpoint, OIDC, TLS"
+          "line": 124,
+          "end_line": 229,
+          "label": "Configure reads endpoint, auth method, TLS"
         },
         {
           "path": "internal/provider/provider.go",
-          "line": 240,
-          "end_line": 257,
+          "line": 318,
+          "end_line": 335,
           "label": "newLakekeeperClient factory"
         },
         {
           "path": "internal/provider/provider.go",
-          "line": 50,
-          "end_line": 54,
+          "line": 57,
+          "end_line": 60,
           "label": "LakekeeperResourceData"
         }
       ]
@@ -88,9 +88,9 @@
       "sources": [
         {
           "path": "internal/provider/api/config.go",
-          "line": 37,
-          "end_line": 104,
-          "label": "NewLakekeeperClient: TLS + OIDC"
+          "line": 54,
+          "end_line": 163,
+          "label": "NewLakekeeperClient: TLS + auth source"
         },
         {
           "path": "internal/provider/api/management.go",
@@ -120,9 +120,9 @@
         },
         {
           "path": "internal/provider/api/config.go",
-          "line": 96,
-          "end_line": 98,
-          "label": "NewAuthSourceClient"
+          "line": 102,
+          "end_line": 105,
+          "label": "NewWithAuthSource"
         }
       ]
     },
@@ -134,9 +134,9 @@
       "sources": [
         {
           "path": "internal/provider/api/config.go",
-          "line": 84,
-          "end_line": 89,
-          "label": "client credentials config"
+          "line": 133,
+          "end_line": 147,
+          "label": "client credentials token source"
         }
       ]
     },
@@ -148,8 +148,8 @@
       "sources": [
         {
           "path": "internal/provider/provider.go",
-          "line": 161,
-          "end_line": 174,
+          "line": 233,
+          "end_line": 254,
           "label": "endpoint / LAKEKEEPER_ENDPOINT"
         }
       ]
@@ -180,7 +180,7 @@
       "y": 200,
       "label": "configure provider block",
       "variant": "default",
-      "note": "endpoint, auth_url, client_id, client_secret, scopes, cacert_file, insecure; unset values fall back to LAKEKEEPER_* env vars"
+      "note": "endpoint, auth_method, OIDC fields, token, k8s_service_account_token_path, cacert_file, insecure; unset values fall back to LAKEKEEPER_* env vars"
     },
     {
       "id": "m2",
@@ -189,7 +189,7 @@
       "y": 292,
       "label": "Config.NewLakekeeperClient",
       "variant": "security",
-      "note": "TLS: cacert_file sets the trusted CAs, insecure skips verification. OIDC: client credentials token source for auth_url"
+      "note": "TLS: cacert_file sets the trusted CAs, insecure skips verification. Auth source: OIDC client credentials, static bearer token or Kubernetes service account token"
     },
     {
       "id": "m3",
@@ -198,16 +198,16 @@
       "y": 384,
       "label": "NewAuthSourceClient",
       "variant": "default",
-      "note": "HTTP client with the TLS transport, token source, user agent, bootstrap option"
+      "note": "TLS transport, auth source, user agent, bootstrap option"
     },
     {
       "id": "m4",
       "from": "sdk",
       "to": "idp",
       "y": 456,
-      "label": "client credentials grant",
+      "label": "OIDC client credentials grant",
       "variant": "security",
-      "note": "on the first request; this token call has a 2 s timeout and does not use the TLS settings"
+      "note": "only with auth_method oidc, on the first request; this token call has a 2 s timeout and does not use the TLS settings"
     },
     {
       "id": "m5",
@@ -284,7 +284,7 @@
       "y": 998,
       "label": "HTTPS POST, Bearer token",
       "variant": "emphasis",
-      "note": "token reused until it expires, then fetched again from the identity provider; 429 and 5xx are retried"
+      "note": "bearer token from the selected auth source; 429 and 5xx are retried"
     },
     {
       "id": "m14",
@@ -392,8 +392,8 @@
       "dot": "rose",
       "title": "When authentication fails",
       "items": [
-        "Token and TLS are set up once in Configure (internal/provider/api/config.go), before any resource call",
-        "cacert_file and insecure apply to Lakekeeper requests, not to the token request to auth_url",
+        "Auth source and TLS are set up once in Configure (internal/provider/api/config.go), before any resource call",
+        "cacert_file and insecure apply to Lakekeeper requests, not to the OIDC token request to auth_url",
         "Configure errors surface as 'Failed to create Lakekeeper Client from provider configuration'"
       ]
     },
