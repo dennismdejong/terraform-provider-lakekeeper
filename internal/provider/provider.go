@@ -97,12 +97,12 @@ func (p *LakekeeperProvider) Schema(ctx context.Context, req provider.SchemaRequ
 				},
 			},
 			"token": schema.StringAttribute{
-				MarkdownDescription: "Static bearer token used when `auth_method` is `token`; setting it with another auth method is rejected. It can also be set using the `LAKEKEEPER_TOKEN` environment variable.",
+				MarkdownDescription: "Static bearer token used when `auth_method` is `token`; setting it in the provider block with another auth method is rejected, while a `LAKEKEEPER_TOKEN` value that does not match is ignored. It can also be set using the `LAKEKEEPER_TOKEN` environment variable.",
 				Optional:            true,
 				Sensitive:           true,
 			},
 			"k8s_service_account_token_path": schema.StringAttribute{
-				MarkdownDescription: "Path to the Kubernetes service account token file used when `auth_method` is `kubernetes`; setting it with another auth method is rejected. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. It can also be set using the `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` environment variable.",
+				MarkdownDescription: "Path to the Kubernetes service account token file used when `auth_method` is `kubernetes`; setting it in the provider block with another auth method is rejected, while a `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` value that does not match is ignored. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. It can also be set using the `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` environment variable.",
 				Optional:            true,
 			},
 			"cacert_file": schema.StringAttribute{
@@ -294,6 +294,28 @@ func providerConfig(ctx context.Context, config LakekeeperProviderModel) (api.Co
 
 	if !config.InitialBootstrap.IsNull() && !config.InitialBootstrap.IsUnknown() {
 		evaluatedConfig.InitialBootstrap = config.InitialBootstrap.ValueBool()
+	}
+
+	// Reject credentials from the provider block that do not match auth_method.
+	// Environment variables are ignored instead: they may be shared with other
+	// tools, and an OIDC setup must keep working when LAKEKEEPER_TOKEN or
+	// LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH is still exported.
+	if !config.Token.IsNull() && !config.Token.IsUnknown() && evaluatedConfig.AuthMethod != api.AuthMethodToken {
+		diags.AddAttributeError(
+			path.Root("token"),
+			"Token does not match auth_method",
+			fmt.Sprintf("The provider block sets token but auth_method is %q. Set auth_method = %q or remove token. "+
+				"Values from LAKEKEEPER_TOKEN that do not match auth_method are ignored.", evaluatedConfig.AuthMethod, api.AuthMethodToken),
+		)
+	}
+
+	if !config.K8sServiceAccountTokenPath.IsNull() && !config.K8sServiceAccountTokenPath.IsUnknown() && evaluatedConfig.AuthMethod != api.AuthMethodKubernetes {
+		diags.AddAttributeError(
+			path.Root("k8s_service_account_token_path"),
+			"Kubernetes token path does not match auth_method",
+			fmt.Sprintf("The provider block sets k8s_service_account_token_path but auth_method is %q. Set auth_method = %q or remove k8s_service_account_token_path. "+
+				"Values from LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH that do not match auth_method are ignored.", evaluatedConfig.AuthMethod, api.AuthMethodKubernetes),
+		)
 	}
 
 	return evaluatedConfig, diags

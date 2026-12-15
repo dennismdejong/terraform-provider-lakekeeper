@@ -55,7 +55,11 @@ func requestAuthorization(t *testing.T, cfg Config) string {
 }
 
 func TestNewLakekeeperClientStaticToken(t *testing.T) {
-	got := requestAuthorization(t, Config{AuthMethod: AuthMethodToken, Token: "static-token"})
+	got := requestAuthorization(t, Config{
+		AuthMethod:                 AuthMethodToken,
+		Token:                      "static-token",
+		K8sServiceAccountTokenPath: "/ignored/token",
+	})
 	if want := "Bearer static-token"; got != want {
 		t.Fatalf("Authorization = %q, want %q", got, want)
 	}
@@ -68,6 +72,7 @@ func TestNewLakekeeperClientK8sServiceAccount(t *testing.T) {
 	}
 	got := requestAuthorization(t, Config{
 		AuthMethod:                 AuthMethodKubernetes,
+		Token:                      "ignored-token",
 		K8sServiceAccountTokenPath: path,
 	})
 	if want := "Bearer k8s-token"; got != want {
@@ -86,6 +91,8 @@ func TestNewLakekeeperClientOIDC(t *testing.T) {
 	defer tokenSrv.Close()
 
 	got := requestAuthorization(t, Config{
+		Token:                      "ignored-token",
+		K8sServiceAccountTokenPath: "/ignored/token",
 		OIDCClientConfig: OIDCClientConfig{
 			AuthURL:      tokenSrv.URL,
 			ClientID:     "id",
@@ -126,40 +133,6 @@ func TestNewLakekeeperClientAuthErrors(t *testing.T) {
 			name:      "default method without auth_url",
 			cfg:       Config{},
 			wantErrIn: "auth_url",
-		},
-		{
-			name: "oidc method with token set",
-			cfg: Config{
-				AuthMethod:       AuthMethodOIDC,
-				OIDCClientConfig: OIDCClientConfig{AuthURL: "http://auth"},
-				Token:            "token",
-			},
-			wantErrIn: "`token` or `LAKEKEEPER_TOKEN` is set but auth_method is \"oidc\"",
-		},
-		{
-			name: "default oidc method with k8s token path set",
-			cfg: Config{
-				OIDCClientConfig:           OIDCClientConfig{AuthURL: "http://auth"},
-				K8sServiceAccountTokenPath: "/path/token",
-			},
-			wantErrIn: "`k8s_service_account_token_path` or `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` is set but auth_method is \"oidc\"",
-		},
-		{
-			name: "token method with k8s token path set",
-			cfg: Config{
-				AuthMethod:                 AuthMethodToken,
-				Token:                      "token",
-				K8sServiceAccountTokenPath: "/path/token",
-			},
-			wantErrIn: "`k8s_service_account_token_path` or `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` is set but auth_method is \"token\"",
-		},
-		{
-			name: "kubernetes method with token set",
-			cfg: Config{
-				AuthMethod: AuthMethodKubernetes,
-				Token:      "token",
-			},
-			wantErrIn: "`token` or `LAKEKEEPER_TOKEN` is set but auth_method is \"kubernetes\"",
 		},
 	}
 	for _, tt := range tests {

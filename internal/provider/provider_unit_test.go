@@ -70,13 +70,11 @@ func TestProviderConfigAuthMethodAttributesOverrideEnv(t *testing.T) {
 	t.Setenv("LAKEKEEPER_ENDPOINT", "http://env")
 	t.Setenv("LAKEKEEPER_AUTH_METHOD", api.AuthMethodOIDC)
 	t.Setenv("LAKEKEEPER_TOKEN", "env-token")
-	t.Setenv("LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH", "/env/token")
 
 	model := emptyProviderModel()
 	model.Endpoint = types.StringValue("http://attr")
-	model.AuthMethod = types.StringValue(api.AuthMethodKubernetes)
+	model.AuthMethod = types.StringValue(api.AuthMethodToken)
 	model.Token = types.StringValue("attr-token")
-	model.K8sServiceAccountTokenPath = types.StringValue("/attr/token")
 
 	cfg, diags := providerConfig(context.Background(), model)
 	if diags.HasError() {
@@ -85,14 +83,11 @@ func TestProviderConfigAuthMethodAttributesOverrideEnv(t *testing.T) {
 	if cfg.BaseURL != "http://attr" {
 		t.Errorf("BaseURL = %q, want http://attr", cfg.BaseURL)
 	}
-	if cfg.AuthMethod != api.AuthMethodKubernetes {
-		t.Errorf("AuthMethod = %q, want %q", cfg.AuthMethod, api.AuthMethodKubernetes)
+	if cfg.AuthMethod != api.AuthMethodToken {
+		t.Errorf("AuthMethod = %q, want %q", cfg.AuthMethod, api.AuthMethodToken)
 	}
 	if cfg.Token != "attr-token" {
 		t.Errorf("Token = %q, want attr-token", cfg.Token)
-	}
-	if cfg.K8sServiceAccountTokenPath != "/attr/token" {
-		t.Errorf("K8sServiceAccountTokenPath = %q, want /attr/token", cfg.K8sServiceAccountTokenPath)
 	}
 }
 
@@ -100,7 +95,6 @@ func TestProviderConfigAuthMethodFromEnv(t *testing.T) {
 	clearProviderEnv(t)
 	t.Setenv("LAKEKEEPER_AUTH_METHOD", api.AuthMethodToken)
 	t.Setenv("LAKEKEEPER_TOKEN", "env-token")
-	t.Setenv("LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH", "/env/token")
 
 	cfg, diags := providerConfig(context.Background(), emptyProviderModel())
 	if diags.HasError() {
@@ -112,8 +106,102 @@ func TestProviderConfigAuthMethodFromEnv(t *testing.T) {
 	if cfg.Token != "env-token" {
 		t.Errorf("Token = %q, want env-token", cfg.Token)
 	}
+}
+
+func TestProviderConfigKubernetesPathFromEnv(t *testing.T) {
+	clearProviderEnv(t)
+	t.Setenv("LAKEKEEPER_AUTH_METHOD", api.AuthMethodKubernetes)
+	t.Setenv("LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH", "/env/token")
+
+	cfg, diags := providerConfig(context.Background(), emptyProviderModel())
+	if diags.HasError() {
+		t.Fatalf("providerConfig() diagnostics: %v", diags)
+	}
+	if cfg.AuthMethod != api.AuthMethodKubernetes {
+		t.Errorf("AuthMethod = %q, want %q", cfg.AuthMethod, api.AuthMethodKubernetes)
+	}
 	if cfg.K8sServiceAccountTokenPath != "/env/token" {
 		t.Errorf("K8sServiceAccountTokenPath = %q, want /env/token", cfg.K8sServiceAccountTokenPath)
+	}
+}
+
+func TestProviderConfigIgnoresUnusedEnvAuthSettings(t *testing.T) {
+	clearProviderEnv(t)
+	t.Setenv("LAKEKEEPER_TOKEN", "env-token")
+	t.Setenv("LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH", "/env/token")
+
+	model := emptyProviderModel()
+	model.AuthMethod = types.StringValue(api.AuthMethodOIDC)
+	model.AuthURL = types.StringValue("http://auth")
+
+	cfg, diags := providerConfig(context.Background(), model)
+	if diags.HasError() {
+		t.Fatalf("providerConfig() diagnostics: %v", diags)
+	}
+	if cfg.AuthMethod != api.AuthMethodOIDC {
+		t.Errorf("AuthMethod = %q, want %q", cfg.AuthMethod, api.AuthMethodOIDC)
+	}
+}
+
+func TestProviderConfigRejectsProviderBlockAuthMethodConflicts(t *testing.T) {
+	tests := []struct {
+		name        string
+		model       func() LakekeeperProviderModel
+		wantSummary string
+	}{
+		{
+			name: "token with default oidc method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.Token = types.StringValue("token")
+				return model
+			},
+			wantSummary: "Token does not match auth_method",
+		},
+		{
+			name: "token with oidc method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodOIDC)
+				model.Token = types.StringValue("token")
+				return model
+			},
+			wantSummary: "Token does not match auth_method",
+		},
+		{
+			name: "kubernetes path with token method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodToken)
+				model.Token = types.StringValue("token")
+				model.K8sServiceAccountTokenPath = types.StringValue("/path/token")
+				return model
+			},
+			wantSummary: "Kubernetes token path does not match auth_method",
+		},
+		{
+			name: "token with kubernetes method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodKubernetes)
+				model.Token = types.StringValue("token")
+				model.K8sServiceAccountTokenPath = types.StringValue("/path/token")
+				return model
+			},
+			wantSummary: "Token does not match auth_method",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearProviderEnv(t)
+			_, diags := providerConfig(context.Background(), tt.model())
+			if !diags.HasError() {
+				t.Fatal("providerConfig() diagnostics = nil, want an error")
+			}
+			if got := diags.Errors()[0].Summary(); got != tt.wantSummary {
+				t.Errorf("error summary = %q, want %q", got, tt.wantSummary)
+			}
+		})
 	}
 }
 

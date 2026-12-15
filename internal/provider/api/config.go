@@ -35,10 +35,12 @@ type Config struct {
 	// AuthMethod selects how the client authenticates. An empty value means
 	// AuthMethodOIDC.
 	AuthMethod string
-	// Token is the static bearer token used by AuthMethodToken.
+	// Token is the static bearer token used by AuthMethodToken. The other
+	// auth methods ignore it.
 	Token string
 	// K8sServiceAccountTokenPath is the token file used by
-	// AuthMethodKubernetes. Empty uses the SDK's default path.
+	// AuthMethodKubernetes. Empty uses the SDK's default path. The other auth
+	// methods ignore it.
 	K8sServiceAccountTokenPath string
 
 	OIDCClientConfig
@@ -116,13 +118,6 @@ func (c *Config) authSource() (core.AuthSource, error) {
 	case AuthMethodOIDC, AuthMethodToken, AuthMethodKubernetes:
 	default:
 		return nil, fmt.Errorf("unsupported auth_method %q: expected %q, %q or %q", method, AuthMethodOIDC, AuthMethodToken, AuthMethodKubernetes)
-	}
-
-	if method != AuthMethodToken && c.Token != "" {
-		return nil, fmt.Errorf("`token` or `LAKEKEEPER_TOKEN` is set but auth_method is %q; set auth_method = %q or unset it", method, AuthMethodToken)
-	}
-	if method != AuthMethodKubernetes && c.K8sServiceAccountTokenPath != "" {
-		return nil, fmt.Errorf("`k8s_service_account_token_path` or `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` is set but auth_method is %q; set auth_method = %q or unset it", method, AuthMethodKubernetes)
 	}
 
 	switch method {
