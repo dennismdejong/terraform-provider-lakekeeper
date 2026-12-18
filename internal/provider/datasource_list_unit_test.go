@@ -327,3 +327,135 @@ func TestUserRolesList(t *testing.T) {
 		})
 	}
 }
+
+// listTestRoleJSON is one role list item with every field the SDK requires.
+func listTestRoleJSON(id, project, name, description string) string {
+	return fmt.Sprintf(`{"id":%q,"ident":"lakekeeper~%s","provider-id":"lakekeeper","source-id":%q,"project-id":%q,"name":%q,"description":%q,"created-at":"2025-01-02T03:04:05Z","updated-at":"2025-02-03T04:05:06Z"}`,
+		id, id, id, project, name, description)
+}
+
+func TestRolesListAllPages(t *testing.T) {
+	pages := []string{
+		`{"roles":[` + listTestRoleJSON("r-zeta", listTestProject, "zeta", "zeta desc") + `,` +
+			listTestRoleJSON("r-beta", listTestProject, "beta", "beta desc") + `],"next-page-token":"next"}`,
+		`{"roles":[],"next-page-token":"third"}`,
+		`{"roles":[` + listTestRoleJSON("r-alpha", listTestProject, "alpha", "alpha desc") + `]}`,
+	}
+	wantTokens := []string{"", "next", "third"}
+	calls := 0
+	client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/management/v1/role" || r.Header.Get("x-project-id") != listTestProject {
+			t.Errorf("unexpected request %s %s x-project-id=%q", r.Method, r.URL, r.Header.Get("x-project-id"))
+		}
+		if calls >= len(pages) {
+			t.Error("unexpected extra page")
+			w.WriteHeader(500)
+			return
+		}
+		if got := r.URL.Query().Get("pageToken"); got != wantTokens[calls] {
+			t.Errorf("pageToken=%q, want %q", got, wantTokens[calls])
+		}
+		_, _ = w.Write([]byte(pages[calls]))
+		calls++
+	})
+	result, err := readListDataSource(t, &lakekeeperRolesDataSource{client: client}, lakekeeperRolesDataSourceModel{ProjectID: types.StringValue(listTestProject)})
+	if err != "" || calls != 3 || len(result.Roles) != 3 {
+		t.Fatalf("calls=%d roles=%+v err=%s", calls, result.Roles, err)
+	}
+	for i, name := range []string{"alpha", "beta", "zeta"} {
+		got := result.Roles[i]
+		if got.ID.ValueString() != listTestProject+"/r-"+name ||
+			got.RoleID.ValueString() != "r-"+name ||
+			got.Name.ValueString() != name ||
+			got.Description.ValueString() != name+" desc" ||
+			got.CreatedAt.ValueString() != "2025-01-02T03:04:05Z" ||
+			got.UpdatedAt.ValueString() != "2025-02-03T04:05:06Z" {
+			t.Errorf("role %d = %+v, want %s", i, got, name)
+		}
+	}
+}
+
+func TestRolesListCases(t *testing.T) {
+	for _, tc := range []struct {
+		name, project string
+		pages         []string
+		wantCalls     int
+		wantNames     []string
+		wantRoleIDs   []string
+		wantError     string
+	}{
+		{"empty project", listTestProject, []string{`{"roles":[]}`}, 1, nil, nil, ""},
+		{"same name sorted by role_id", listTestProject, []string{
+			`{"roles":[` + listTestRoleJSON("r-b", listTestProject, "same", "b") + `,` + listTestRoleJSON("r-a", listTestProject, "same", "a") + `]}`,
+		}, 1, []string{"same", "same"}, []string{"r-a", "r-b"}, ""},
+		{"role from another project", listTestProject, []string{
+			`{"roles":[` + listTestRoleJSON("r1", "other", "alpha", "desc") + `]}`,
+		}, 1, nil, nil, "from project other"},
+		{"repeated token", listTestProject, []string{
+			`{"roles":[],"next-page-token":"next"}`,
+			`{"roles":[],"next-page-token":"next"}`,
+		}, 2, nil, nil, "repeated"},
+		{"later page fails", listTestProject, []string{
+			`{"roles":[],"next-page-token":"next"}`,
+			"error",
+		}, 2, nil, nil, "Unable to list roles"},
+		{"invalid project UUID", "not-a-uuid", nil, 0, nil, nil, "UUID"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/management/v1/role" || r.Header.Get("x-project-id") != tc.project {
+					t.Errorf("unexpected request %s %s x-project-id=%q", r.Method, r.URL, r.Header.Get("x-project-id"))
+				}
+				if calls >= len(tc.pages) {
+					t.Error("unexpected extra page")
+					w.WriteHeader(500)
+					return
+				}
+				page := tc.pages[calls]
+				calls++
+				if page == "error" {
+					w.WriteHeader(403)
+					_, _ = w.Write([]byte(`{"error":{"message":"denied","type":"Forbidden","code":403}}`))
+					return
+				}
+				_, _ = w.Write([]byte(page))
+			})
+			result, err := readListDataSource(t, &lakekeeperRolesDataSource{client: client}, lakekeeperRolesDataSourceModel{ProjectID: types.StringValue(tc.project)})
+			if calls != tc.wantCalls {
+				t.Errorf("calls=%d, want %d", calls, tc.wantCalls)
+			}
+			if tc.wantError != "" {
+				if !strings.Contains(err, tc.wantError) {
+					t.Fatalf("wanted %q, got %q", tc.wantError, err)
+				}
+				return
+			}
+			gotNames, gotIDs := []string{}, []string{}
+			for _, role := range result.Roles {
+				gotNames = append(gotNames, role.Name.ValueString())
+				gotIDs = append(gotIDs, role.RoleID.ValueString())
+			}
+			if err != "" || strings.Join(gotNames, ",") != strings.Join(tc.wantNames, ",") || strings.Join(gotIDs, ",") != strings.Join(tc.wantRoleIDs, ",") {
+				t.Fatalf("names=%v roleIDs=%v err=%s", gotNames, gotIDs, err)
+			}
+		})
+	}
+}
+
+func TestRolesListOptionalFieldsNull(t *testing.T) {
+	body := fmt.Sprintf(`{"roles":[{"id":"r1","ident":"lakekeeper~r1","provider-id":"lakekeeper","source-id":"r1","project-id":%q,"name":"alpha","created-at":"2025-01-02T03:04:05Z"}]}`, listTestProject)
+	client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/management/v1/role" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		_, _ = w.Write([]byte(body))
+	})
+	result, err := readListDataSource(t, &lakekeeperRolesDataSource{client: client}, lakekeeperRolesDataSourceModel{ProjectID: types.StringValue(listTestProject)})
+	if err != "" || len(result.Roles) != 1 {
+		t.Fatalf("roles=%+v err=%s", result.Roles, err)
+	}
+	if !result.Roles[0].Description.IsNull() || !result.Roles[0].UpdatedAt.IsNull() {
+		t.Fatalf("optional fields = %+v, want null", result.Roles[0])
+	}
+}
