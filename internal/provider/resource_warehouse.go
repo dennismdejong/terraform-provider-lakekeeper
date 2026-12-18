@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/warehouse"
@@ -35,6 +36,14 @@ func (r *lakekeeperWarehouseResource) Metadata(ctx context.Context, req resource
 
 // refreshErrorSummary is the diagnostic summary for a failed warehouse.Refresh.
 const refreshErrorSummary = "Error refreshing warehouse state"
+
+// managedByPrivilegeHint returns the guidance appended to a 403 from a managed_by request.
+func managedByPrivilegeHint(err error) string {
+	if api.StatusCode(err) == http.StatusForbidden {
+		return "setting or clearing managed_by requires instance-admin privilege"
+	}
+	return ""
+}
 
 // lakekeeperWarehouseResource defines the resource implementation.
 type lakekeeperWarehouseResource struct {
@@ -95,8 +104,13 @@ func (r *lakekeeperWarehouseResource) Create(ctx context.Context, req resource.C
 
 	warehouseID, err := r.client.CreateWarehouse(ctx, state.ProjectID.ValueString(), *opts)
 	if err != nil {
-		resp.Diagnostics.AddError("Lakekeeper API error occurred",
-			fmt.Sprintf("Unable to create warehouse, %v", err))
+		detail := fmt.Sprintf("Unable to create warehouse, %v", err)
+		if opts.ManagedBy == api.WarehouseManagedByInstanceAdmin {
+			if hint := managedByPrivilegeHint(err); hint != "" {
+				detail += " (" + hint + ")"
+			}
+		}
+		resp.Diagnostics.AddError("Lakekeeper API error occurred", detail)
 		return
 	}
 
@@ -251,6 +265,20 @@ func (r *lakekeeperWarehouseResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
+	formatVersionPolicyChanged := !plan.AllowedFormatVersions.Equal(state.AllowedFormatVersions) ||
+		!plan.DefaultFormatVersion.Equal(state.DefaultFormatVersion)
+	managedByChanged := !plan.ManagedBy.Equal(state.ManagedBy)
+
+	var allowedFormatVersions []int32
+	var defaultFormatVersion *int32
+	if formatVersionPolicyChanged {
+		allowedFormatVersions, defaultFormatVersion, err = plan.FormatVersionPolicyUpdate()
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid format version policy", err.Error())
+			return
+		}
+	}
+
 	if plan.Active.ValueBool() {
 		if err := r.client.ActivateWarehouse(ctx, warehouseID); err != nil {
 			resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to activate warehouse %s in project %s, %v", warehouseID, projectID, err))
@@ -275,6 +303,24 @@ func (r *lakekeeperWarehouseResource) Update(ctx context.Context, req resource.U
 	if plan.Protected.ValueBool() != state.Protected.ValueBool() {
 		if err := r.client.SetWarehouseProtection(ctx, warehouseID, plan.Protected.ValueBool()); err != nil {
 			resp.Diagnostics.AddError("Lakekeeper API error occurred", fmt.Sprintf("Unable to set protection for warehouse %s in project %s, %v", warehouseID, projectID, err))
+			return
+		}
+	}
+
+	if formatVersionPolicyChanged {
+		if err := r.client.UpdateWarehouseFormatVersionPolicy(ctx, warehouseID, allowedFormatVersions, defaultFormatVersion); err != nil {
+			resp.Diagnostics.AddError("Lakekeeper API error occurred",
+				fmt.Sprintf("Unable to update format version policy for warehouse %s in project %s, %v", warehouseID, projectID, err))
+			return
+		}
+	}
+	if managedByChanged {
+		if err := r.client.SetWarehouseManagedBy(ctx, warehouseID, plan.ManagedBy.ValueString()); err != nil {
+			detail := fmt.Sprintf("Unable to set managed_by for warehouse %s in project %s, %v", warehouseID, projectID, err)
+			if hint := managedByPrivilegeHint(err); hint != "" {
+				detail += " (" + hint + ")"
+			}
+			resp.Diagnostics.AddError("Lakekeeper API error occurred", detail)
 			return
 		}
 	}

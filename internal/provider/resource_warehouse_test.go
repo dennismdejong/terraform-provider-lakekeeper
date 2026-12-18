@@ -671,13 +671,10 @@ func TestAccLakekeeperWarehouse_DeleteProfileRemoved(t *testing.T) {
 	})
 }
 
-// testAccWarehouseConfig is a minimal S3 warehouse on the local stack's MinIO.
-func testAccWarehouseConfig(name, projectID string, protected bool) string {
+// testAccWarehouseMinIOProfile returns the S3 storage profile for a warehouse
+// backed by the local stack's MinIO.
+func testAccWarehouseMinIOProfile(keyPrefix string) string {
 	return fmt.Sprintf(`
-	resource "lakekeeper_warehouse" "this" {
-		name = "%s"
-		project_id = "%s"
-		protected = %t
 		storage_profile = {
 			s3 = {
 				bucket = "testacc"
@@ -694,8 +691,32 @@ func testAccWarehouseConfig(name, projectID string, protected bool) string {
 				}
 			}
 		}
+	`, keyPrefix)
+}
+
+// testAccWarehouseConfig is a minimal S3 warehouse on the local stack's MinIO.
+func testAccWarehouseConfig(name, projectID string, protected bool) string {
+	return fmt.Sprintf(`
+	resource "lakekeeper_warehouse" "this" {
+		name = "%s"
+		project_id = "%s"
+		protected = %t
+		%s
 	}
-	`, name, projectID, protected, name)
+	`, name, projectID, protected, testAccWarehouseMinIOProfile(name))
+}
+
+// testAccWarehousePolicyConfig is a minimal S3 warehouse with extra
+// format-version-policy/managed_by settings inserted into the resource block.
+func testAccWarehousePolicyConfig(name, projectID, policy string) string {
+	return fmt.Sprintf(`
+	resource "lakekeeper_warehouse" "policy" {
+		name       = "%s"
+		project_id = "%s"
+		%s
+		%s
+	}
+	`, name, projectID, policy, testAccWarehouseMinIOProfile(name))
 }
 
 // A warehouse deleted outside Terraform leaves state on refresh, so the next
@@ -842,6 +863,174 @@ func TestAccLakekeeperWarehouse_writeOnlyCredentials(t *testing.T) {
 					resource.TestCheckResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.credential_wo_version", "2"),
 					resource.TestCheckNoResourceAttr("lakekeeper_warehouse.wo", "storage_profile.s3.credential.access_key.secret_access_key_wo"),
 				),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperWarehouse_formatVersionPolicyAndManagedBy(t *testing.T) {
+	rName := acctest.RandString(8)
+	project := testutil.CreateProject(t)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, "allowed_format_versions = [1, 2]\n\t\tdefault_format_version  = 1"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "allowed_format_versions.#", "2"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "1"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "2"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "1"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "managed_by", "self-managed"),
+				),
+			},
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, "allowed_format_versions = [1, 2]\n\t\tdefault_format_version  = 2"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_warehouse.policy", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "2"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "allowed_format_versions.#", "2"),
+				),
+			},
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, "allowed_format_versions = [2, 3]\n\t\tdefault_format_version  = 2"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_warehouse.policy", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "allowed_format_versions.#", "2"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "2"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "3"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "2"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "managed_by", "self-managed"),
+				),
+			},
+			{
+				ResourceName:            "lakekeeper_warehouse.policy",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"storage_profile.s3.credential"},
+			},
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectEmptyPlan(),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "allowed_format_versions.#", "2"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "2"),
+					resource.TestCheckTypeSetElemAttr("lakekeeper_warehouse.policy", "allowed_format_versions.*", "3"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "2"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "managed_by", "self-managed"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperWarehouse_formatVersionPolicyDefaultMustBeAllowed(t *testing.T) {
+	rName := acctest.RandString(8)
+	project := testutil.CreateProject(t)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, "allowed_format_versions = [1, 2]\n\t\tdefault_format_version  = 2"),
+				Check:  resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "2"),
+			},
+			{
+				Config:      testAccWarehousePolicyConfig(rName, project.ID, "allowed_format_versions = [1]\n\t\tdefault_format_version  = 2"),
+				ExpectError: regexp.MustCompile(`default_format_version 2 must be in allowed_format_versions \[1\]`),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperWarehouse_formatVersionPolicyDrift(t *testing.T) {
+	rName := acctest.RandString(8)
+	project := testutil.CreateProject(t)
+	policy := "allowed_format_versions = [1, 2]\n\t\tdefault_format_version  = 1"
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, policy),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "1"),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources["lakekeeper_warehouse.policy"]
+						if !ok {
+							return fmt.Errorf("lakekeeper_warehouse.policy not found in state")
+						}
+						_, warehouseID, err := splitInternalID(types.StringValue(rs.Primary.ID))
+						if err != nil {
+							return err
+						}
+						return testutil.TestLakekeeperClient.UpdateWarehouseFormatVersionPolicy(context.Background(), warehouseID, []int32{1, 2, 3}, new(int32(3)))
+					},
+				),
+			},
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, policy),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_warehouse.policy", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "1"),
+					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "allowed_format_versions.#", "2"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperWarehouse_managedByRequiresInstanceAdmin(t *testing.T) {
+	rName := acctest.RandString(8)
+	project := testutil.CreateProject(t)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccWarehousePolicyConfig(rName, project.ID, ""),
+				Check:  resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "managed_by", "self-managed"),
+			},
+			{
+				Config:      testAccWarehousePolicyConfig(rName, project.ID, `managed_by = "instance-admin"`),
+				ExpectError: regexp.MustCompile(`instance-admin privilege`),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperWarehouse_managedByCreateRequiresInstanceAdmin(t *testing.T) {
+	rName := acctest.RandString(8)
+	project := testutil.CreateProject(t)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperWarehouseDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccWarehousePolicyConfig(rName, project.ID, `managed_by = "instance-admin"`),
+				ExpectError: regexp.MustCompile(`instance-admin privilege`),
 			},
 		},
 	})
