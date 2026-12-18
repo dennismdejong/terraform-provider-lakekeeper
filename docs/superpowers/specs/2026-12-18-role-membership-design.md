@@ -27,15 +27,16 @@ confuse and confer different permissions.
 
 ## Goals
 
-- Add `lakekeeper_role_member` with identity `(role_id, member_type, member_id)`
-  for one direct membership edge: create, read, delete and import.
+- Add `lakekeeper_role_member` with identity
+  `(project_id, role_id, member_type, member_id)` for one direct membership edge:
+  create, read, delete and import.
 - Refuse create when the member already exists, with an import hint matching the
   assignment resources' adoption rule.
 - Reconcile from the server on every path: out-of-band removals, role deletion,
   and partial failures converge; a failed read never precedes a write.
 - Add `lakekeeper_role_members` (direct members, optional `transitive`,
   `member_type` filter) and `lakekeeper_role_member_of` (parent roles, direct or
-  transitive).
+  transitive), both scoped by a required `project_id`.
 - Expose computed `ident`, `provider_id`, `source_id` on `lakekeeper_role`'s
   resource and data source; add optional `source_system { provider_id, source_id }`
   on the resource.
@@ -68,11 +69,13 @@ confuse and confer different permissions.
 - Never adopt an existing membership on create; never treat 403 alone as "role
   deleted" (OpenFGA also uses 403 for lost permissions) — confirm with
   `RoleExists`.
-- Never swallow transitive 501 as an empty list; never parse member IDs with
-  `strings.Split` (user IDs may contain `/`; use `SplitN(..., 3)`).
-- Never send a project header to metadata or require a project ID for
-  membership.
-- Never populate/clear `source_system` on import or when the block is removed.
+- Never swallow transitive 501 as an empty list; never parse membership import
+  IDs with `strings.Split` (user IDs may contain `/`; use `SplitN(..., 4)`).
+- Never send a project header to metadata; never rely on the server's default
+  project for membership or derive `project_id` from role metadata.
+- Never populate/clear `source_system` on import or when the block is removed;
+  never call the source-system PUT when the planned block already matches the
+  server actuals.
 - Never hand-edit generated `docs/` or `CHANGELOG.md`; never bump the SDK just
   for these endpoints.
 
@@ -83,9 +86,18 @@ confuse and confer different permissions.
 - Pinned SDK `go-lakekeeper v0.1.1-0.20261211101656-0356f14cf3bf` has all six
   membership operations plus `GetRoleMetadata` and `UpdateRoleSourceSystem`;
   `CreateRoleRequest` accepts optional `provider-id`/`source-id`.
-- Membership endpoints use `/management/v1`, address roles by globally unique
-  UUID, and accept optional `x-project-id`; omit it like the role assignment
-  methods. `GET /role/{id}/metadata` takes no project header.
+- Membership and `member-of` endpoints are **project-scoped** by
+  `x-project-id`. Lakekeeper resolves the project as: user-provided project ID,
+  then the header, then the default project; omitting the header uses the
+  default project (NIL UUID when the default project is enabled) and fails with
+  HTTP 400 when the default project is disabled. Role lookup for these handlers
+  is within that project (`get_role_by_id_cache_aware(&project_id, role_id,
+  ...)`). The provider has no provider-level project configuration; existing
+  resources/data sources take a per-resource `project_id` (e.g. `lakekeeper_role`
+  resource and data source require `project_id`). The exceptions are
+  `GET /role/{id}/metadata` (`get_role_metadata`, cross-project, no header) and
+  the legacy `/permissions/role/{role_id}/assignments` endpoints used by role
+  assignment resources (also no project header).
 - List responses paginate with `next-page-token` (null/empty ends). Member lists
   are `RoleMember` unions; `member-of` returns role summaries without a `type`
   filter.
@@ -97,8 +109,10 @@ confuse and confer different permissions.
 - Transitive endpoints answer 501 when assignments are not catalog-managed
   (OpenFGA, including the local acceptance stack); direct endpoints work on
   both.
-- Existing role states need no migration: new attributes are additive.
-  Documentation is generated; diagram/guide drift rules apply.
+- Existing role states need no migration: new attributes are additive on
+  `lakekeeper_role`. New membership resources/data sources require `project_id`;
+  the provider-level configuration is unchanged. Documentation is generated;
+  diagram/guide drift rules apply.
 
 ## Approaches considered and decisions
 
@@ -184,37 +198,46 @@ Add `RoleMemberTypeUser = "user"` / `RoleMemberTypeRole = "role"` to
 `constants.go` (same wire values as `AssigneeType*`, kept as their own enum);
 convert with `managementv1.RoleMemberType(...)` at the boundary.
 
-**Methods (no `projectID` parameter; no `x-project-id` header):**
-- `ListRoleMembers(ctx, roleID, opts) (*RoleMemberListResult, error)` and
-  `ListRoleTransitiveMembers`: call the generated builders, apply `.Type_(...)`
-  and `.PageToken(...)` when set, convert unions, map empty token to nil, wrap
-  with `wrapGenErr("list role members" / "list transitive role members", resp,
-  err)`.
-- `AddRoleMember(ctx, roleID string, member RoleMemberRef) error`: validate type,
+**Methods (all membership/member-of/source-system methods take
+`projectID string` as a parameter and send it explicitly via the generated
+request's `.XProjectId(projectID)`; `GetRoleMetadata` stays project-less):**
+- `ListRoleMembers(ctx, projectID, roleID, opts) (*RoleMemberListResult,
+  error)` and `ListRoleTransitiveMembers`: call the generated builders, send
+  `.XProjectId(projectID)`, apply `.Type_(...)` and `.PageToken(...)` when set,
+  convert unions, map empty token to nil, wrap with `wrapGenErr("list role
+  members" / "list transitive role members", resp, err)`.
+- `AddRoleMember(ctx, projectID, roleID string, member RoleMemberRef) error`:
+  reject empty/invalid member type or ID request-side before any HTTP call;
   build one SDK union variant, send a one-element `Members` list via
-  `AddRoleMembers`, wrap with `wrapGenErr("add role member", resp, err)`.
-- `RemoveRoleMember(ctx, roleID, memberType, memberID string) error`: call
-  generated `RemoveRoleMember(ctx, roleID, managementv1.RoleMemberType(...),
-  memberID)` (IDs unescaped; SDK escapes path), wrap with
-  `wrapGenErr("remove role member", resp, err)`.
-- `ListRoleMemberOf(ctx, roleID, opts) (*RoleMembershipListResult, error)` and
-  `ListRoleTransitiveMemberOf`: map summaries/next token, wrap generated errors.
+  `AddRoleMembers` with `.XProjectId(projectID)`, wrap with
+  `wrapGenErr("add role member", resp, err)`.
+- `RemoveRoleMember(ctx, projectID, roleID, memberType, memberID string) error`:
+  reject empty/invalid member type or ID request-side before any HTTP call; call
+  generated `RemoveRoleMember` with `.XProjectId(projectID)` (IDs unescaped; SDK
+  escapes path), wrap with `wrapGenErr("remove role member", resp, err)`.
+- `ListRoleMemberOf(ctx, projectID, roleID, opts)
+  (*RoleMembershipListResult, error)` and `ListRoleTransitiveMemberOf`: send
+  `.XProjectId(projectID)`, map summaries/next token, wrap generated errors.
 - `GetRoleMetadata(ctx, roleID) (*RoleMetadata, error)`: generated call with
   **no** project header, convert, wrap with `wrapGenErr("get role metadata",
   resp, err)`.
-- `UpdateRoleSourceSystem(ctx, roleID, req) (*Role, error)`: validate non-empty,
-  generated call with both fields, convert returned `Role`, wrap with
-  `wrapGenErr("update role source system", resp, err)`.
+- `UpdateRoleSourceSystem(ctx, projectID, roleID, req) (*Role, error)`: validate
+  non-empty, generated call with `.XProjectId(projectID)` and both fields,
+  convert returned `Role`, wrap with `wrapGenErr("update role source system",
+  resp, err)`.
 
 **Refactors/wire obligations:** implement `RoleExists` via `GetRoleMetadata`
 plus `IsNotFound` handling (preserve behavior, add no-project-header assertion).
 Add `TestWire` steps/routes for list and transitive members with type/token, add,
 remove (with a `/` user ID to pin escaping), member-of direct and transitive with
-token, metadata, source-system update, and role create/read showing new fields.
-Regenerate and review `testdata/wire.golden` (`Role` JSON gains `ident`,
-`provider-id`, `source-id`) with `go test ./internal/provider/api -run TestWire
--update`. Add `client_test.go` cases for 404/501 status propagation,
-source-system pair validation and metadata headers.
+token, metadata, source-system update, and role create/read showing new fields;
+assert the `x-project-id` header is sent on every membership/member-of/
+source-system route and absent on metadata. Regenerate and review
+`testdata/wire.golden` (`Role` JSON gains `ident`, `provider-id`, `source-id`,
+and project-scoped routes gain the header) with `go test ./internal/provider/api
+-run TestWire -update`. Add `client_test.go` cases for 404/501 status
+propagation, request-side member type/ID validation, source-system pair
+validation and metadata headers (absent) versus membership headers (present).
 
 ### 2. `lakekeeper_role_member` resource
 
@@ -223,44 +246,53 @@ File `internal/provider/resource_role_member.go`, registered with
 `ResourceWithImportState` and `ResourceWithValidateConfig`.
 
 **Schema:**
-- `id`: computed string `{{role_id}}/{{member_type}}/{{member_id}}`,
+- `id`: computed string
+  `{{project_id}}/{{role_id}}/{{member_type}}/{{member_id}}`,
   `UseStateForUnknown`.
+- `project_id`: required string, UUID validator, `RequiresReplace`.
 - `role_id`: required string, UUID validator, `RequiresReplace`.
 - `member_type`: required string, `OneOf(user, role)`, `RequiresReplace`.
 - `member_id`: required string, non-empty, `RequiresReplace`. Validate per type
-  in `ValidateConfig` (user ID `<idp>~<subject>` with Lakekeeper's 127-byte
+  with a shared helper (user ID `<idp>~<subject>` with Lakekeeper's 127-byte
   subject limit and no control chars; role ID a UUID), skipping null/unknown
-  values; point diagnostics at `member_id`. Import repeats these checks.
+  values in `ValidateConfig` and pointing diagnostics at `member_id`. Because
+  `ValidateConfig` may see unknown values, **Create revalidates the resolved
+  `(member_type, member_id)` pair with the same helper before any state write
+  or API call**, so dynamically-resolved malformed IDs cannot bypass
+  validation. Import repeats these checks via the same helper.
 - Description covers one direct membership, assignment-vs-membership, the
-  refusal/import rule, and the **Upstream API** role member operation links.
+  refusal/import rule, project scoping, and the **Upstream API** role member
+  operation links.
 
 **ID and import:** `buildRoleMemberID` joins parts with `/`; parsing uses
-`strings.SplitN(id, "/", 3)` so `/` in user IDs survives. Reject wrong part
-count, empty parts, bad UUIDs, invalid member type and invalid per-type member
-ID with `Invalid import ID`. `ImportState` sets `role_id`, `member_type`,
-`member_id` and the full `id` (no separate passthrough without attributes). No
-`project_id` attribute.
+`strings.SplitN(id, "/", 4)` so `/` in user IDs survives. Validate each part:
+reject wrong part count, empty parts, bad project/role/member UUIDs, invalid
+member type and invalid per-type member ID with `Invalid import ID`.
+`ImportState` sets `project_id`, `role_id`, `member_type`, `member_id` and the
+full `id` (no separate passthrough without attributes).
 
-**Read helper:** shared paginated direct-member lookup sends the `member_type`
-filter and also matches `(Type, ID)` client-side, so identity does not rely on
-the server honoring the filter and cannot match another principal. It follows
-nil/empty `next-page-token`, errors on repeated tokens, wraps errors, and only
-queries the requested `role_id`.
+**Read helper:** shared paginated direct-member lookup sends `projectID`, the
+`member_type` filter and also matches `(Type, ID)` client-side, so identity does
+not rely on the server honoring the filter and cannot match another principal.
+It follows nil/empty `next-page-token`, errors on repeated tokens, wraps errors,
+and only queries the requested `project_id` and `role_id`.
 
 **Lifecycle:**
-- **Create:** read plan; call the direct member lookup (never transitive). On
-  read error, emit a diagnostic and return without writing. If the matching
-  principal exists, error with summary that the member already exists and
-  detail telling the operator to import first:
-  `terraform import <resource address> "<role_id>/<member_type>/<member_id>"`
-  (assignment-message shape); do not write. Otherwise store plan + computed ID
-  in state **before** `AddRoleMember` (like assignment resources, to track a lost
-  response), then call Add. On error report it and keep pre-write state; next
-  Read reconciles absence/presence. On success state is plan + ID; membership has
-  no additional server-computed fields.
-- **Read:** list direct members for `role_id`, matching `(member_type,
-  member_id)`. Present: keep state. Absent: remove from state so the next plan
-  recreates it (out-of-band removal converges).
+- **Create:** read plan; revalidate the resolved `(member_type, member_id)` pair
+  before any state write or API call; call the direct member lookup (never
+  transitive) with `project_id`. On read error, emit a diagnostic and return
+  without writing. If the matching principal exists, error with summary that the
+  member already exists and detail telling the operator to import first:
+  `terraform import <resource address>
+  "<project_id>/<role_id>/<member_type>/<member_id>"` (assignment-message
+  shape); do not write. Otherwise store plan + computed ID in state **before**
+  `AddRoleMember` (like assignment resources, to track a lost response), then
+  call Add. On error report it and keep pre-write state; next Read reconciles
+  absence/presence. On success state is plan + ID; membership has no additional
+  server-computed fields.
+- **Read:** list direct members for `project_id` and `role_id`, matching
+  `(member_type, member_id)`. Present: keep state. Absent: remove from state so
+  the next plan recreates it (out-of-band removal converges).
   - List error 404: remove from state (role gone).
   - List error 403: confirm with `RoleExists(ctx, role_id)`; remove only when it
     reports absent without error; if present or check fails, report error and
@@ -269,10 +301,10 @@ queries the requested `role_id`.
 - **Update:** all configurable attributes are `RequiresReplace`; Terraform
   replaces rather than updates. Implement Update only as a defensive error
   diagnostic and never call the API.
-- **Delete:** call `RemoveRoleMember`. Success (including 204 for absent member)
-  removes state. Treat 404 as gone; for 403 confirm role absence with
-  `RoleExists` (delete succeeds if gone, else error and keep state). Other errors
-  keep state for retry.
+- **Delete:** call `RemoveRoleMember` with `project_id`. Success (including 204
+  for absent member) removes state. Treat 404 as gone; for 403 confirm role
+  absence with `RoleExists` (delete succeeds if gone, else error and keep state).
+  Other errors keep state for retry.
 - **No-write rule:** failed reads/existence checks never lead to add/remove
   requests; errors keep state (apart from Create's pre-write ID tracking).
 
@@ -297,17 +329,24 @@ queries the requested `role_id`.
   server. When prior `source_system` is non-null, refresh its fields from the
   server too so out-of-band changes become plan drift and get corrected; when
   null, leave null (imported/unmanaged roles stay unmanaged).
-- **Update:** call `UpdateRole` only if name/description changed. If
-  `source_system` is present in plan and differs from the server-refreshed state,
-  call `UpdateRoleSourceSystem` with the planned pair after the role update. Set
+- **Update:** call `UpdateRole` only if name/description changed. For
+  `source_system`, compare the configured block against the **server-refreshed
+  actual** values (the computed top-level `provider_id`/`source_id`). If the
+  block is present in plan and already equals the actuals (for example a block
+  newly added after import where config matches the server), skip the PUT — no
+  unnecessary call and no failure on protected roles. Only when the planned
+  block differs from the actuals call `UpdateRoleSourceSystem` with the
+  resource's `project_id` and the planned pair after the role update, and
+  surface any API rejection (e.g. provider/system-managed role) as an error. Set
   state from the last returned `Role`; on any API error report a diagnostic and
   do not write new state so the next apply retries idempotently. If the block is
   removed from config, make no source-system call and clear the block in state
-  while computed attrs keep actual server values. Provider/system-role rejection
-  surfaces the API error; no retry or role deletion.
+  while computed attrs keep actual server values (there is no reset endpoint).
+  No retry or role deletion.
 - **Delete/import:** unchanged (`project_id/role_id`). After import, Read fills
-  computed metadata and leaves `source_system` null; no server source system
-  changes unless config adds the block.
+  computed metadata and leaves `source_system` null; adding a matching block
+  later is a no-op PUT-wise, and no server source system changes unless a
+  differing block is configured.
 
 **Data source:** add computed `ident`, `provider_id`, `source_id` populated from
 `GetRole` for both ID and name lookup paths; no source-system input. Update unit
@@ -319,8 +358,9 @@ Files `datasource_role_members.go` and `datasource_role_member_of.go`, registere
 via `registerDataSource`, following plural list patterns.
 
 **`lakekeeper_role_members`:**
-- Inputs: `role_id` required UUID validator; `transitive` optional bool default
-  `false` (`booldefault.StaticBool(false)`, null/unknown treated as false);
+- Inputs: `project_id` required UUID validator; `role_id` required UUID
+  validator; `transitive` optional bool default `false`
+  (`booldefault.StaticBool(false)`, null/unknown treated as false);
   `member_type` optional string `OneOf(user, role)`.
 - Outputs: `members` computed list (empty list `[]`, never null) of nested
   objects with computed strings and explicit nullability: `type` (`user`|`role`),
@@ -328,23 +368,23 @@ via `registerDataSource`, following plural list patterns.
   only; null if unknown or for roles), `user_type` (users only;
   `human`/`application`, null if unprovisioned or for roles), `ident` (roles
   only; null for users). Absent optional values are null, never empty strings.
-- Read: validate UUID at runtime too; call direct/transitive list with type
-  filter when set; page all results with the repeated-token guard; also drop
-  results not matching requested `member_type` client-side. Sort by `type`, then
-  `id`. Diagnostics on 404/invalid responses; on 501 with `transitive = true`,
-  return the dedicated transitive error. Query is scoped to the requested
-  `role_id` only; no global cache.
+- Read: validate UUIDs at runtime too; call direct/transitive list with
+  `project_id` and type filter when set; page all results with the repeated-token
+  guard; also drop results not matching requested `member_type` client-side. Sort
+  by `type`, then `id`. Diagnostics on 404/invalid responses; on 501 with
+  `transitive = true`, return the dedicated transitive error. Query is scoped to
+  the requested `project_id` and `role_id` only; no global cache.
 
 **`lakekeeper_role_member_of`:**
-- Inputs: `role_id` required UUID validator; `transitive` optional bool default
-  `false`.
+- Inputs: `project_id` required UUID validator; `role_id` required UUID
+  validator; `transitive` optional bool default `false`.
 - Outputs: `roles` computed list (empty `[]`) of nested objects with computed
   non-null strings `id`, `ident`, `name`; sorted by `name`, then `id`. No `type`
   input because the API has none.
-- Read: validate UUID; call direct/transitive `member-of`, paginate with
-  repeated-token guard; 501 transitive uses the dedicated error; 404/other errors
-  are diagnostics. Explicitly role-scoped (parent roles of `role_id`); no
-  user-side reverse lookup.
+- Read: validate UUIDs; call direct/transitive `member-of` with `project_id`,
+  paginate with repeated-token guard; 501 transitive uses the dedicated error;
+  404/other errors are diagnostics. Explicitly role-scoped (parent roles of
+  `role_id` in `project_id`); no user-side reverse lookup.
 
 **Transitive error:** shared helper checks `api.StatusCode(err) ==
 http.StatusNotImplemented` when `transitive` is true and emits a diagnostic:
@@ -360,23 +400,25 @@ and is independent per call/role.
 
 - **Examples:** new
   `examples/resources/lakekeeper_role_member/{resource.tf,import.sh}` (user and
-  role member; comment with `{{role_id}}/{{member_type}}/{{member_id}}` and a
-  quoted import example); new
+  role member with `project_id`; comment with
+  `{{project_id}}/{{role_id}}/{{member_type}}/{{member_id}}` and a quoted import
+  example); new
   `examples/data-sources/lakekeeper_role_members/data-source.tf` (direct,
   transitive, filter) and `.../lakekeeper_role_member_of/data-source.tf` (direct
-  and transitive); extend `examples/resources/lakekeeper_role/resource.tf` with
-  an optional `source_system` example while keeping existing examples.
+  and transitive), both with `project_id`; extend
+  `examples/resources/lakekeeper_role/resource.tf` with an optional
+  `source_system` example while keeping existing examples.
 - **Schema descriptions:** add **Upstream API** links for role member/member-of
-  and role metadata/source-system operations; document refusal/import, direct vs
-  transitive, 501 limitation, assignment vs membership, nullability and
-  source-system removal semantics.
+  and role metadata/source-system operations; document refusal/import, project
+  scoping, direct vs transitive, 501 limitation, assignment vs membership,
+  nullability and source-system removal/no-op-on-match semantics.
 - **Guide:** extend `templates/guides/set-up-permissions.md.tmpl` with a section
   distinguishing role assignments (`assignee`/`ownership` on the role via
   `lakekeeper_role_user_assignment` / `lakekeeper_role_role_assignment`) from
   membership (`lakekeeper_role_member`, inheriting the role's grants), with a
-  membership example and import/refusal workflow. Correct the existing "Assign
-  the Role to a User" narrative so it does not conflate the two; mention metadata
-  and direct/transitive queries.
+  membership example, `project_id` scoping and import/refusal workflow. Correct
+  the existing "Assign the Role to a User" narrative so it does not conflate the
+  two; mention metadata and direct/transitive queries.
 - **Generated docs:** run `make generate` and commit generated
   `docs/resources/lakekeeper_role_member.md`, updated role/data-source pages, new
   data-source pages and regenerated guide. Never hand-edit `docs/`.
@@ -396,36 +438,50 @@ and is independent per call/role.
 golden for all new methods/options (member list/transitive with type/token, add,
 remove with slash escape, member-of direct/transitive with token, metadata with
 no project header, source-system PUT, create with source system, new Role
-fields); `client_test.go` for `RoleExists`, 404/501/403 statuses, pair
-validation, headers and union conversion of nullable fields.
+fields); assert the `x-project-id` header is sent on every membership/member-of/
+source-system request and absent on metadata. `client_test.go` for `RoleExists`,
+404/501/403 statuses, request-side member type/ID validation (empty/invalid
+rejected before HTTP), source-system pair validation, headers and union
+conversion of nullable fields.
 
 **Provider unit tests (httptest):**
-- `lakekeeper_role_member`: create success body; refusal when existing (error
-  has import hint, no POST); read present; out-of-band absent removes state;
-  role-gone 404 and 403+`RoleExists` absent; 403 with role present/check error
-  keeps state; pagination and repeated token; failed read sends no POST/DELETE;
-  delete success/204/404/403 variants; import valid user ID with `/` and all
-  invalid forms; per-type validation; Update guard.
+- `lakekeeper_role_member`: create success body and `x-project-id` header;
+  refusal when existing (error has import hint including `project_id`, no POST);
+  read present; out-of-band absent removes state; role-gone 404 and
+  403+`RoleExists` absent; 403 with role present/check error keeps state;
+  pagination and repeated token; failed read sends no POST/DELETE; delete
+  success/204/404/403 variants; import valid user ID with `/` and all invalid
+  forms; per-type validation including Create rejecting a dynamically-resolved
+  invalid `(member_type, member_id)` before state write/API call;
+  `project_id` requires-replace; Update guard.
 - `lakekeeper_role_members` / `lakekeeper_role_member_of`: direct/transitive
-  paths, pagination, repeated token, filter/client-side filtering, sorting, null
-  mapping, empty list, invalid UUID, 404, 501 message, no cross-role requests.
+  paths, `project_id` header, pagination, repeated token, filter/client-side
+  filtering, sorting, null mapping, empty list, invalid UUIDs, 404, 501 message,
+  no cross-project or cross-role requests.
 - `lakekeeper_role`: computed metadata on resource/data source, source-system
-  create pass-through, PUT only when configured/changed, block removal no-op,
-  managed-block drift refresh, import leaves block null; assert request
-  bodies/headers.
+  create pass-through, PUT only when the planned block differs from server
+  actuals (skip PUT when a newly configured block matches actuals after import,
+  including a protected role), block removal no-op, managed-block drift refresh,
+  import leaves block null, provider/system-managed role rejection surfaces PUT
+  error; assert request bodies/headers (including `x-project-id` on the
+  source-system PUT).
 
 **Acceptance tests (`//go:build acceptance`):**
-- `resource_role_member_test.go`: user and role member add/remove, import step;
-  refusal after seeding via `testutil.TestLakekeeperClient` (api client, no SDK
-  imports) with `ExpectError`; out-of-band removal and role deletion
-  reconciliation; destroy cleanup.
+- `resource_role_member_test.go`: user and role member add/remove with
+  `project_id`, import step; refusal after seeding via
+  `testutil.TestLakekeeperClient` (api client, no SDK imports) with
+  `ExpectError`; out-of-band removal and role deletion reconciliation; destroy
+  cleanup.
 - `datasource_role_members_test.go` / `datasource_role_member_of_test.go`:
-  direct results and sorting, `member_type` filter, transitive capability
-  detection (assert documented 501 error on OpenFGA; assert transitive results
-  on catalog-managed servers).
+  direct results and sorting, `project_id` scoping, `member_type` filter,
+  transitive capability detection (assert documented 501 error on OpenFGA;
+  assert transitive results on catalog-managed servers).
 - Extend role resource/data-source acceptance tests: source-system create/update,
-  computed metadata, import behavior, provider-managed role rejection, name and
-  ID lookups.
+  matching-block-after-import no-op, block removal, computed metadata, import
+  behavior, name and ID lookups. Provider/system-managed role rejection is
+  covered by httptest unit tests only: the local stack configures no managed
+  role providers and rejects creating system-provider roles, so it cannot be set
+  up there.
 
 **Commands:** `make reviewable`; `go vet -tags acceptance
 ./internal/provider/`; `make lint` / `make lint-generated` where Docker/uv
@@ -441,9 +497,9 @@ exist; `make lint-links` after guide/heading changes; `make testacc-up`, run
   source tables if files move.
 - Exact SDK union/constructor and nullable conversions against the pinned types.
 - Verify runtime edge cases and record in tests: source-system validation and
-  system/provider role error statuses, cross-project membership constraints, role
-  deletion behavior, and whether any membership call needs `x-project-id` for
-  non-default project roles (assumed optional/omitted). Defer unknown
+  system/provider role error statuses (httptest), role deletion behavior, and
+  project-scoping behavior for membership/member-of (for example a role in a
+  non-default project and a missing/incorrect header). Defer unknown
   `provider_id` validation to the server beyond non-empty checks.
 - Update contributor guide text, architecture diagram JSON/terms, render
   diagrams when tooling is available, update graph if available, and handle
