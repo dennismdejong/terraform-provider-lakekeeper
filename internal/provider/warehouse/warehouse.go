@@ -24,28 +24,34 @@ import (
 
 // ResourceModel is the lakekeeper_warehouse resource's data model.
 type ResourceModel struct {
-	ID             types.String         `tfsdk:"id"` // form: project_id/warehouse_id (internal ID)
-	WarehouseID    types.String         `tfsdk:"warehouse_id"`
-	Name           types.String         `tfsdk:"name"`
-	ProjectID      types.String         `tfsdk:"project_id"`
-	Protected      types.Bool           `tfsdk:"protected"`
-	Active         types.Bool           `tfsdk:"active"`
-	ManagedAccess  types.Bool           `tfsdk:"managed_access"`
-	DeleteProfile  *DeleteProfileModel  `tfsdk:"delete_profile"`
-	StorageProfile *StorageProfileModel `tfsdk:"storage_profile"`
+	ID                    types.String         `tfsdk:"id"` // form: project_id/warehouse_id (internal ID)
+	WarehouseID           types.String         `tfsdk:"warehouse_id"`
+	Name                  types.String         `tfsdk:"name"`
+	ProjectID             types.String         `tfsdk:"project_id"`
+	Protected             types.Bool           `tfsdk:"protected"`
+	Active                types.Bool           `tfsdk:"active"`
+	ManagedAccess         types.Bool           `tfsdk:"managed_access"`
+	AllowedFormatVersions types.Set            `tfsdk:"allowed_format_versions"`
+	DefaultFormatVersion  types.Int64          `tfsdk:"default_format_version"`
+	ManagedBy             types.String         `tfsdk:"managed_by"`
+	DeleteProfile         *DeleteProfileModel  `tfsdk:"delete_profile"`
+	StorageProfile        *StorageProfileModel `tfsdk:"storage_profile"`
 }
 
 // DataSourceModel is the lakekeeper_warehouse data source's data model.
 type DataSourceModel struct {
-	ID             types.String                   `tfsdk:"id"` // form: project_id/warehouse_id (internal ID)
-	WarehouseID    types.String                   `tfsdk:"warehouse_id"`
-	Name           types.String                   `tfsdk:"name"`
-	ProjectID      types.String                   `tfsdk:"project_id"`
-	Protected      types.Bool                     `tfsdk:"protected"`
-	Active         types.Bool                     `tfsdk:"active"`
-	ManagedAccess  types.Bool                     `tfsdk:"managed_access"`
-	StorageProfile *StorageProfileDataSourceModel `tfsdk:"storage_profile"`
-	DeleteProfile  *DeleteProfileModel            `tfsdk:"delete_profile"`
+	ID                    types.String                   `tfsdk:"id"` // form: project_id/warehouse_id (internal ID)
+	WarehouseID           types.String                   `tfsdk:"warehouse_id"`
+	Name                  types.String                   `tfsdk:"name"`
+	ProjectID             types.String                   `tfsdk:"project_id"`
+	Protected             types.Bool                     `tfsdk:"protected"`
+	Active                types.Bool                     `tfsdk:"active"`
+	ManagedAccess         types.Bool                     `tfsdk:"managed_access"`
+	AllowedFormatVersions types.Set                      `tfsdk:"allowed_format_versions"`
+	DefaultFormatVersion  types.Int64                    `tfsdk:"default_format_version"`
+	ManagedBy             types.String                   `tfsdk:"managed_by"`
+	StorageProfile        *StorageProfileDataSourceModel `tfsdk:"storage_profile"`
+	DeleteProfile         *DeleteProfileModel            `tfsdk:"delete_profile"`
 }
 
 // WarehouseRequest converts the resource model (the plan) into a warehouse
@@ -83,6 +89,19 @@ func (m ResourceModel) WarehouseRequest() (*api.CreateWarehouseRequest, error) {
 		return nil, err
 	}
 	req.DeleteProfile = deleteProfile
+
+	allowedFormatVersions, defaultFormatVersion, err := m.FormatVersionPolicy()
+	if err != nil {
+		return nil, err
+	}
+	req.AllowedFormatVersions = allowedFormatVersions
+	req.DefaultFormatVersion = defaultFormatVersion
+
+	managedBy, err := managedByFromModel(m.ManagedBy)
+	if err != nil {
+		return nil, err
+	}
+	req.ManagedBy = managedBy
 
 	return &req, nil
 }
@@ -254,6 +273,22 @@ func readServerWarehouse(w *api.Warehouse) (serverWarehouse, error) {
 		storageProfile: sp,
 		deleteProfile:  deleteProfile,
 	}, nil
+}
+
+// managedByFromModel converts the model's managed_by value: null or unknown
+// means unset, so the server decides on create.
+func managedByFromModel(v types.String) (string, error) {
+	if v.IsNull() || v.IsUnknown() {
+		return "", nil
+	}
+
+	managedBy := v.ValueString()
+	switch managedBy {
+	case api.WarehouseManagedBySelfManaged, api.WarehouseManagedByInstanceAdmin:
+		return managedBy, nil
+	default:
+		return "", fmt.Errorf("incorrect managed_by: %s, valid: [%s,%s]", managedBy, api.WarehouseManagedBySelfManaged, api.WarehouseManagedByInstanceAdmin)
+	}
 }
 
 // toAPI converts a delete profile into its api form and never returns nil

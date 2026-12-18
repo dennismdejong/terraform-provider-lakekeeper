@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
@@ -44,6 +45,14 @@ func gcsProfile(cred *warehouse.GCSCredentialWrapper) *warehouse.StorageProfileM
 		KeyPrefix:  types.StringNull(),
 		Credential: cred,
 	}}
+}
+
+func int64Set(values ...int64) types.Set {
+	elems := make([]attr.Value, len(values))
+	for i, v := range values {
+		elems[i] = types.Int64Value(v)
+	}
+	return types.SetValueMust(types.Int64Type, elems)
 }
 
 var (
@@ -520,6 +529,236 @@ func TestWarehouseRequest_Errors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("error %q does not contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestWarehouseRequest_FormatVersionPolicyAndManagedBy(t *testing.T) {
+	profile := func() *warehouse.StorageProfileModel {
+		return gcsProfile(&warehouse.GCSCredentialWrapper{SystemIdentity: &warehouse.GCPSystemIdentityCredsModel{}})
+	}
+
+	tests := []struct {
+		name           string
+		allowed        types.Set
+		defaultVersion types.Int64
+		managedBy      types.String
+		wantAllowed    []int32
+		wantDefault    *int32
+		wantManagedBy  string
+	}{
+		{
+			name:           "omitted null",
+			allowed:        types.SetNull(types.Int64Type),
+			defaultVersion: types.Int64Null(),
+			managedBy:      types.StringNull(),
+			wantAllowed:    nil,
+			wantDefault:    nil,
+			wantManagedBy:  "",
+		},
+		{
+			name:           "omitted unknown",
+			allowed:        types.SetUnknown(types.Int64Type),
+			defaultVersion: types.Int64Unknown(),
+			managedBy:      types.StringUnknown(),
+			wantAllowed:    nil,
+			wantDefault:    nil,
+			wantManagedBy:  "",
+		},
+		{
+			name:           "allowed and default",
+			allowed:        int64Set(1, 3),
+			defaultVersion: types.Int64Value(3),
+			managedBy:      types.StringValue(api.WarehouseManagedBySelfManaged),
+			wantAllowed:    []int32{1, 3},
+			wantDefault:    new(int32(3)),
+			wantManagedBy:  api.WarehouseManagedBySelfManaged,
+		},
+		{
+			name:           "default only with allowed unknown",
+			allowed:        types.SetUnknown(types.Int64Type),
+			defaultVersion: types.Int64Value(2),
+			managedBy:      types.StringValue(api.WarehouseManagedByInstanceAdmin),
+			wantAllowed:    nil,
+			wantDefault:    new(int32(2)),
+			wantManagedBy:  api.WarehouseManagedByInstanceAdmin,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := warehouse.ResourceModel{
+				Name:                  types.StringValue("wh"),
+				StorageProfile:        profile(),
+				AllowedFormatVersions: tt.allowed,
+				DefaultFormatVersion:  tt.defaultVersion,
+				ManagedBy:             tt.managedBy,
+			}
+
+			got, err := m.WarehouseRequest()
+			if err != nil {
+				t.Fatalf("WarehouseRequest: %v", err)
+			}
+
+			if !reflect.DeepEqual(got.AllowedFormatVersions, tt.wantAllowed) {
+				t.Errorf("allowed format versions: got %v, want %v", got.AllowedFormatVersions, tt.wantAllowed)
+			}
+			if !reflect.DeepEqual(got.DefaultFormatVersion, tt.wantDefault) {
+				t.Errorf("default format version: got %v, want %v", got.DefaultFormatVersion, tt.wantDefault)
+			}
+			if !reflect.DeepEqual(got.ManagedBy, tt.wantManagedBy) {
+				t.Errorf("managed_by: got %q, want %q", got.ManagedBy, tt.wantManagedBy)
+			}
+		})
+	}
+}
+
+func TestWarehouseRequest_FormatVersionPolicyErrors(t *testing.T) {
+	profile := func() *warehouse.StorageProfileModel {
+		return gcsProfile(&warehouse.GCSCredentialWrapper{SystemIdentity: &warehouse.GCPSystemIdentityCredsModel{}})
+	}
+
+	tests := []struct {
+		name           string
+		allowed        types.Set
+		defaultVersion types.Int64
+		managedBy      types.String
+		wantErr        string
+	}{
+		{
+			name:           "empty allowed set",
+			allowed:        int64Set(),
+			defaultVersion: types.Int64Null(),
+			managedBy:      types.StringNull(),
+			wantErr:        "allowed_format_versions must contain at least one version",
+		},
+		{
+			name:           "allowed contains version outside 1 to 3",
+			allowed:        int64Set(1, 4),
+			defaultVersion: types.Int64Null(),
+			managedBy:      types.StringNull(),
+			wantErr:        "allowed_format_versions must be a non-empty subset of [1, 2, 3], got 4",
+		},
+		{
+			name:           "default outside 1 to 3",
+			allowed:        int64Set(1, 2),
+			defaultVersion: types.Int64Value(4),
+			managedBy:      types.StringNull(),
+			wantErr:        "default_format_version must be one of [1, 2, 3], got 4",
+		},
+		{
+			name:           "default not in allowed",
+			allowed:        int64Set(1, 2),
+			defaultVersion: types.Int64Value(3),
+			managedBy:      types.StringNull(),
+			wantErr:        "default_format_version 3 must be in allowed_format_versions [1 2]",
+		},
+		{
+			name:           "invalid managed_by",
+			allowed:        int64Set(1, 2),
+			defaultVersion: types.Int64Value(2),
+			managedBy:      types.StringValue("other"),
+			wantErr:        "incorrect managed_by: other, valid: [self-managed,instance-admin]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := warehouse.ResourceModel{
+				Name:                  types.StringValue("wh"),
+				StorageProfile:        profile(),
+				AllowedFormatVersions: tt.allowed,
+				DefaultFormatVersion:  tt.defaultVersion,
+				ManagedBy:             tt.managedBy,
+			}
+
+			_, err := m.WarehouseRequest()
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error %v does not contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestResourceModel_FormatVersionPolicyUpdate(t *testing.T) {
+	tests := []struct {
+		name           string
+		allowed        types.Set
+		defaultVersion types.Int64
+		wantAllowed    []int32
+		wantDefault    *int32
+		wantErr        string
+	}{
+		{
+			name:           "default null",
+			allowed:        int64Set(2, 3),
+			defaultVersion: types.Int64Null(),
+			wantAllowed:    []int32{2, 3},
+			wantDefault:    nil,
+		},
+		{
+			name:           "default unknown",
+			allowed:        int64Set(1, 2),
+			defaultVersion: types.Int64Unknown(),
+			wantAllowed:    []int32{1, 2},
+			wantDefault:    nil,
+		},
+		{
+			name:           "default set",
+			allowed:        int64Set(1, 2),
+			defaultVersion: types.Int64Value(2),
+			wantAllowed:    []int32{1, 2},
+			wantDefault:    new(int32(2)),
+		},
+		{
+			name:           "allowed null",
+			allowed:        types.SetNull(types.Int64Type),
+			defaultVersion: types.Int64Null(),
+			wantErr:        "allowed_format_versions is required to update the warehouse format-version policy",
+		},
+		{
+			name:           "allowed unknown",
+			allowed:        types.SetUnknown(types.Int64Type),
+			defaultVersion: types.Int64Null(),
+			wantErr:        "allowed_format_versions is required to update the warehouse format-version policy",
+		},
+		{
+			name:           "allowed empty",
+			allowed:        int64Set(),
+			defaultVersion: types.Int64Null(),
+			wantErr:        "allowed_format_versions must contain at least one version",
+		},
+		{
+			name:           "default not allowed",
+			allowed:        int64Set(1),
+			defaultVersion: types.Int64Value(2),
+			wantErr:        "default_format_version 2 must be in allowed_format_versions [1]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := warehouse.ResourceModel{
+				AllowedFormatVersions: tt.allowed,
+				DefaultFormatVersion:  tt.defaultVersion,
+			}
+
+			gotAllowed, gotDefault, err := m.FormatVersionPolicyUpdate()
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error %v does not contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("FormatVersionPolicyUpdate: %v", err)
+			}
+			if !reflect.DeepEqual(gotAllowed, tt.wantAllowed) {
+				t.Errorf("allowed format versions: got %v, want %v", gotAllowed, tt.wantAllowed)
+			}
+			if !reflect.DeepEqual(gotDefault, tt.wantDefault) {
+				t.Errorf("default format version: got %v, want %v", gotDefault, tt.wantDefault)
 			}
 		})
 	}

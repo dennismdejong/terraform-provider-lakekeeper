@@ -42,6 +42,9 @@ func TestResourceSchemaDecodesIntoResourceModel(t *testing.T) {
 		sp.GCS == nil || sp.GCS.Credential == nil || m.DeleteProfile == nil {
 		t.Fatalf("nested objects were not decoded: %+v", m)
 	}
+	if !m.AllowedFormatVersions.IsNull() || !m.DefaultFormatVersion.IsNull() || !m.ManagedBy.IsNull() {
+		t.Fatalf("format-version policy/managed_by attributes did not decode: %+v", m)
+	}
 }
 
 func TestDataSourceSchemaDecodesIntoDataSourceModel(t *testing.T) {
@@ -59,5 +62,8 @@ func TestDataSourceSchemaDecodesIntoDataSourceModel(t *testing.T) {
 	sp := m.StorageProfile
 	if sp == nil || sp.S3 == nil || sp.ADLS == nil || sp.GCS == nil || m.DeleteProfile == nil {
 		t.Fatalf("nested objects were not decoded: %+v", m)
+	}
+	if !m.AllowedFormatVersions.IsNull() || !m.DefaultFormatVersion.IsNull() || !m.ManagedBy.IsNull() {
+		t.Fatalf("format-version policy/managed_by attributes did not decode: %+v", m)
 	}
 }
