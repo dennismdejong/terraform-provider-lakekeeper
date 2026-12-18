@@ -19,8 +19,10 @@ var updateGolden = flag.Bool("update", false, "rewrite testdata/wire.golden")
 // The canned responses below are what Lakekeeper sends, with every field the
 // Management API spec marks as required.
 const (
-	roleJSON = `{"id":"r1","project-id":"p1","name":"role","description":"desc","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","ident":"role","provider-id":"lakekeeper","source-id":"r1"}`
-	userJSON = `{"id":"oidc~a/b","name":"user","email":"u@example.com","user-type":"human","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","last-updated-with":"create-endpoint"}`
+	roleJSON         = `{"id":"r1","project-id":"p1","name":"role","description":"desc","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","ident":"role","provider-id":"lakekeeper","source-id":"r1"}`
+	roleMetadataJSON = `{"id":"r1","ident":"lakekeeper~r1","name":"role","project-id":"p1","provider-id":"lakekeeper","source-id":"r1"}`
+	sourceRoleJSON   = `{"id":"r1","project-id":"p1","name":"role","description":"desc","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","ident":"oidc~sub","provider-id":"oidc","source-id":"sub"}`
+	userJSON         = `{"id":"oidc~a/b","name":"user","email":"u@example.com","user-type":"human","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","last-updated-with":"create-endpoint"}`
 
 	warehouseJSON = `{"id":"w1","warehouse-id":"w1","project-id":"p1","name":"wh","protected":true,"status":"active","allowed-format-versions":[1,2],` +
 		`"storage-profile":{"type":"s3","bucket":"b","region":"r","sts-enabled":true,"key-prefix":"p","allow-alternative-protocols":true,"assume-role-arn":"arn:a","aws-kms-key-arn":"arn:k","endpoint":"http://e","flavor":"s3-compat","path-style-access":true,"push-s3-delete-disabled":false,"remote-signing-url-style":"path","sts-role-arn":"arn:s","sts-token-validity-seconds":60},` +
@@ -40,6 +42,8 @@ var wireRoutes = map[string]string{
 	"GET /management/v1/role/r1":                          roleJSON,
 	"POST /management/v1/role/r1":                         roleJSON,
 	"PUT /management/v1/role/r1":                          roleJSON,
+	"GET /management/v1/role/r1/metadata":                 roleMetadataJSON,
+	"PUT /management/v1/role/r1/source-system":            sourceRoleJSON,
 	"POST /management/v1/user":                            userJSON,
 	"GET /management/v1/user":                             `{"users":[` + userJSON + `]}`,
 	"GET /management/v1/user/oidc~a%2Fb":                  userJSON,
@@ -151,9 +155,16 @@ func TestWire(t *testing.T) {
 		return c.CreateRole(ctx, "p1", RoleRequest{Name: "role", Description: new("desc")})
 	})
 	step("CreateRole without description", func() (any, error) { return c.CreateRole(ctx, "p1", RoleRequest{Name: "role"}) })
+	step("CreateRole with source system", func() (any, error) {
+		return c.CreateRole(ctx, "p1", RoleRequest{Name: "role", Description: new("desc"), ProviderID: new("oidc"), SourceID: new("sub")})
+	})
 	step("GetRole", func() (any, error) { return c.GetRole(ctx, "p1", "r1") })
+	step("GetRoleMetadata", func() (any, error) { return c.GetRoleMetadata(ctx, "r1") })
 	step("UpdateRole", func() (any, error) {
 		return c.UpdateRole(ctx, "p1", "r1", RoleRequest{Name: "role", Description: new("desc")})
+	})
+	step("UpdateRoleSourceSystem", func() (any, error) {
+		return c.UpdateRoleSourceSystem(ctx, "p1", "r1", RoleSourceSystemRequest{ProviderID: "oidc", SourceID: "sub"})
 	})
 	step("DeleteRole", func() (any, error) { return none(c.DeleteRole(ctx, "p1", "r1")) })
 	step("ListRoles", func() (any, error) { return c.ListRoles(ctx, "p1", nil) })

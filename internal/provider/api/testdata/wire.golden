@@ -25,37 +25,51 @@
 ## CreateRole
 > POST /management/v1/role [x-project-id: p1]
   {"description":"desc","name":"role"}
-< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}
 
 ## CreateRole without description
 > POST /management/v1/role [x-project-id: p1]
   {"description":null,"name":"role"}
-< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}
+
+## CreateRole with source system
+> POST /management/v1/role [x-project-id: p1]
+  {"description":"desc","name":"role","provider-id":"oidc","source-id":"sub"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}
 
 ## GetRole
 > GET /management/v1/role/r1 [x-project-id: p1]
-< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}
+
+## GetRoleMetadata
+> GET /management/v1/role/r1/metadata
+< *api.RoleMetadata {"ID":"r1","Ident":"lakekeeper~r1","Name":"role","ProjectID":"p1","ProviderID":"lakekeeper","SourceID":"r1"}
 
 ## UpdateRole
 > POST /management/v1/role/r1 [x-project-id: p1]
   {"description":"desc","name":"role"}
-< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}
+
+## UpdateRoleSourceSystem
+> PUT /management/v1/role/r1/source-system [x-project-id: p1]
+  {"provider-id":"oidc","source-id":"sub"}
+< *api.Role {"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"oidc~sub","ProviderID":"oidc","SourceID":"sub"}
 
 ## DeleteRole
 > DELETE /management/v1/role/r1 [x-project-id: p1]
 
 ## ListRoles
 > GET /management/v1/role [x-project-id: p1]
-< *api.RoleListResult {"Roles":[{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}],"NextPageToken":"next"}
+< *api.RoleListResult {"Roles":[{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}],"NextPageToken":"next"}
 
 ## ListRoles with token
 > GET /management/v1/role?pageToken=next [x-project-id: p1]
-< *api.RoleListResult {"Roles":[{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}],"NextPageToken":"next"}
+< *api.RoleListResult {"Roles":[{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}],"NextPageToken":"next"}
 
 ## SearchRoles
 > POST /management/v1/search/role [x-project-id: p1]
   {"search":"role"}
-< []*api.Role [{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z"}]
+< []*api.Role [{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}]
 
 ## ProvisionUser
 > POST /management/v1/user

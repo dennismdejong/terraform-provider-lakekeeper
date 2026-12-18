@@ -54,6 +54,12 @@ const (
 	RoleAssignmentAssignee  = "assignee"
 )
 
+// Role member types.
+const (
+	RoleMemberTypeUser = "user"
+	RoleMemberTypeRole = "role"
+)
+
 // Project actions, as returned by the project access endpoint.
 const (
 	ProjectActionCreateWarehouse       = "create_warehouse"

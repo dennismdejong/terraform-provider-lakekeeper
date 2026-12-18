@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -312,6 +313,204 @@ func TestRoleExists(t *testing.T) {
 				t.Errorf("request to %q with project %q", gotPath, gotProject)
 			}
 		})
+	}
+}
+
+// recordedRequest is one request seen by recordingServer.
+type recordedRequest struct {
+	Method string
+	Path   string
+	Header http.Header
+	Body   map[string]any
+}
+
+// recordingServer answers every request with status and body, and records each
+// request. The returned function reports the requests received so far.
+func recordingServer(t *testing.T, status int, body string) (*Client, func() []recordedRequest) {
+	t.Helper()
+	var requests []recordedRequest
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		if len(b) > 0 {
+			if err := json.Unmarshal(b, &decoded); err != nil {
+				t.Errorf("request body is not JSON: %s", b)
+			}
+		}
+		requests = append(requests, recordedRequest{
+			Method: r.Method,
+			Path:   r.URL.EscapedPath(),
+			Header: r.Header.Clone(),
+			Body:   decoded,
+		})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(s.Close)
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, func() []recordedRequest { return requests }
+}
+
+func TestCreateRoleSourceSystemPair(t *testing.T) {
+	t.Run("neither set", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, roleJSON)
+		got, err := c.CreateRole(t.Context(), "p1", RoleRequest{Name: "role"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqs := requests()
+		if len(reqs) != 1 {
+			t.Fatalf("got %d requests, want 1", len(reqs))
+		}
+		if reqs[0].Method != http.MethodPost || reqs[0].Path != "/management/v1/role" {
+			t.Errorf("request = %s %s", reqs[0].Method, reqs[0].Path)
+		}
+		if got := reqs[0].Header.Get("x-project-id"); got != "p1" {
+			t.Errorf("x-project-id = %q, want p1", got)
+		}
+		for _, k := range []string{"provider-id", "source-id"} {
+			if _, ok := reqs[0].Body[k]; ok {
+				t.Errorf("body sent %s: %v", k, reqs[0].Body)
+			}
+		}
+		if got.Ident != "role" || got.ProviderID != "lakekeeper" || got.SourceID != "r1" {
+			t.Errorf("role metadata not mapped: %+v", got)
+		}
+	})
+
+	t.Run("both set", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, sourceRoleJSON)
+		got, err := c.CreateRole(t.Context(), "p1", RoleRequest{
+			Name: "role", ProviderID: new("oidc"), SourceID: new("sub"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqs := requests()
+		if len(reqs) != 1 {
+			t.Fatalf("got %d requests, want 1", len(reqs))
+		}
+		if got := reqs[0].Header.Get("x-project-id"); got != "p1" {
+			t.Errorf("x-project-id = %q, want p1", got)
+		}
+		if got, want := reqs[0].Body, map[string]any{
+			"name": "role", "description": nil, "provider-id": "oidc", "source-id": "sub",
+		}; !reflect.DeepEqual(got, want) {
+			t.Errorf("body = %v, want %v", got, want)
+		}
+		if got.Ident != "oidc~sub" || got.ProviderID != "oidc" || got.SourceID != "sub" {
+			t.Errorf("role metadata not mapped: %+v", got)
+		}
+	})
+
+	for name, req := range map[string]RoleRequest{
+		"provider only": {Name: "role", ProviderID: new("oidc")},
+		"source only":   {Name: "role", SourceID: new("sub")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, requests := recordingServer(t, http.StatusOK, sourceRoleJSON)
+			_, err := c.CreateRole(t.Context(), "p1", req)
+			if err == nil || !strings.Contains(err.Error(), "together") {
+				t.Fatalf("CreateRole error = %v, want one mentioning together", err)
+			}
+			if n := len(requests()); n != 0 {
+				t.Errorf("sent %d requests, want 0", n)
+			}
+		})
+	}
+}
+
+func TestGetRoleMetadataHeadersAndFields(t *testing.T) {
+	c, requests := recordingServer(t, http.StatusOK, roleMetadataJSON)
+	got, err := c.GetRoleMetadata(t.Context(), "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &RoleMetadata{
+		ID: "r1", Ident: "lakekeeper~r1", Name: "role", ProjectID: "p1",
+		ProviderID: "lakekeeper", SourceID: "r1",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("GetRoleMetadata = %+v, want %+v", got, want)
+	}
+	reqs := requests()
+	if len(reqs) != 1 {
+		t.Fatalf("got %d requests, want 1", len(reqs))
+	}
+	if reqs[0].Method != http.MethodGet || reqs[0].Path != "/management/v1/role/r1/metadata" {
+		t.Errorf("request = %s %s", reqs[0].Method, reqs[0].Path)
+	}
+	if got := reqs[0].Header.Get("x-project-id"); got != "" {
+		t.Errorf("x-project-id = %q, want none", got)
+	}
+
+	missing := cannedServer(t, http.StatusNotFound, `{"error":{"message":"not found","type":"NotFound"}}`)
+	if _, err := missing.GetRoleMetadata(t.Context(), "r1"); !IsNotFound(err) {
+		t.Errorf("GetRoleMetadata on 404: err = %v, want not found", err)
+	}
+}
+
+func TestUpdateRoleSourceSystemHeadersAndValidation(t *testing.T) {
+	for name, tc := range map[string]struct{ projectID, providerID, sourceID string }{
+		"empty project":  {projectID: "", providerID: "oidc", sourceID: "sub"},
+		"empty provider": {projectID: "p1", providerID: "", sourceID: "sub"},
+		"empty source":   {projectID: "p1", providerID: "oidc", sourceID: ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, requests := recordingServer(t, http.StatusOK, sourceRoleJSON)
+			_, err := c.UpdateRoleSourceSystem(t.Context(), tc.projectID, "r1", RoleSourceSystemRequest{
+				ProviderID: tc.providerID, SourceID: tc.sourceID,
+			})
+			if err == nil {
+				t.Fatal("UpdateRoleSourceSystem accepted an empty field")
+			}
+			if _, ok := errors.AsType[*Error](err); ok {
+				t.Errorf("request-side error is an *Error: %v", err)
+			}
+			if n := len(requests()); n != 0 {
+				t.Errorf("sent %d requests, want 0", n)
+			}
+		})
+	}
+
+	t.Run("update", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, sourceRoleJSON)
+		got, err := c.UpdateRoleSourceSystem(t.Context(), "p1", "r1", RoleSourceSystemRequest{
+			ProviderID: "oidc", SourceID: "sub",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqs := requests()
+		if len(reqs) != 1 {
+			t.Fatalf("got %d requests, want 1", len(reqs))
+		}
+		if reqs[0].Method != http.MethodPut || reqs[0].Path != "/management/v1/role/r1/source-system" {
+			t.Errorf("request = %s %s", reqs[0].Method, reqs[0].Path)
+		}
+		if got := reqs[0].Header.Get("x-project-id"); got != "p1" {
+			t.Errorf("x-project-id = %q, want p1", got)
+		}
+		if got, want := reqs[0].Body, map[string]any{"provider-id": "oidc", "source-id": "sub"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("body = %v, want %v", got, want)
+		}
+		if got.Ident != "oidc~sub" || got.ProviderID != "oidc" || got.SourceID != "sub" {
+			t.Errorf("role metadata not mapped: %+v", got)
+		}
+	})
+
+	for _, status := range []int{http.StatusNotFound, http.StatusForbidden} {
+		c := cannedServer(t, status, `{"error":{"message":"m","type":"T"}}`)
+		_, err := c.UpdateRoleSourceSystem(t.Context(), "p1", "r1", RoleSourceSystemRequest{
+			ProviderID: "oidc", SourceID: "sub",
+		})
+		if got := StatusCode(err); got != status {
+			t.Errorf("StatusCode(%v) = %d, want %d", err, got, status)
+		}
 	}
 }
 

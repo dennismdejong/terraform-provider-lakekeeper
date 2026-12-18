@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	managementv1 "github.com/lakekeeper/go-lakekeeper/pkg/apis/management/v1"
@@ -115,12 +116,19 @@ type Role struct {
 	Description *string
 	CreatedAt   string
 	UpdatedAt   *string
+	Ident       string
+	ProviderID  string
+	SourceID    string
 }
 
-// RoleRequest holds the writable fields of a role.
+// RoleRequest holds the writable fields of a role. ProviderID and SourceID
+// must be set together; nil leaves the role in the server's default source
+// system.
 type RoleRequest struct {
 	Name        string
 	Description *string
+	ProviderID  *string
+	SourceID    *string
 }
 
 func roleFromSDK(r *managementv1.Role) *Role {
@@ -131,14 +139,24 @@ func roleFromSDK(r *managementv1.Role) *Role {
 		Description: r.Description.Get(),
 		CreatedAt:   formatTime(r.CreatedAt),
 		UpdatedAt:   formatNullableTime(r.UpdatedAt),
+		Ident:       r.Ident,
+		ProviderID:  r.ProviderId,
+		SourceID:    r.SourceId,
 	}
 }
 
 // CreateRole creates a role in a project.
 func (c *Client) CreateRole(ctx context.Context, projectID string, req RoleRequest) (*Role, error) {
+	if (req.ProviderID == nil) != (req.SourceID == nil) {
+		return nil, fmt.Errorf("create role: provider id and source id must be set together")
+	}
 	body := managementv1.NewCreateRoleRequest(req.Name)
 	// An unset description is sent as null, as before.
 	body.Description = *managementv1.NewNullableString(req.Description)
+	if req.ProviderID != nil {
+		body.SetProviderId(*req.ProviderID)
+		body.SetSourceId(*req.SourceID)
+	}
 	r, err := c.sdk.Roles.Create(ctx, body, lakekeeper.WithProject(projectID))
 	if err != nil {
 		return nil, wrapErr(err)
@@ -155,13 +173,45 @@ func (c *Client) GetRole(ctx context.Context, projectID, roleID string) (*Role, 
 	return roleFromSDK(r), nil
 }
 
+// RoleMetadata is a role's cross-project metadata.
+type RoleMetadata struct {
+	ID         string
+	Ident      string
+	Name       string
+	ProjectID  string
+	ProviderID string
+	SourceID   string
+}
+
+// RoleSourceSystemRequest is the provider and source ID a role should have.
+type RoleSourceSystemRequest struct {
+	ProviderID string
+	SourceID   string
+}
+
+// GetRoleMetadata returns a role's metadata, in any project. The metadata
+// endpoint is addressed by role ID alone and takes no project header.
+func (c *Client) GetRoleMetadata(ctx context.Context, roleID string) (*RoleMetadata, error) {
+	r, resp, err := c.sdk.RoleAPI.GetRoleMetadata(ctx, roleID).Execute()
+	if err := wrapGenErr("get role metadata", resp, err); err != nil {
+		return nil, err
+	}
+	return &RoleMetadata{
+		ID:         r.Id,
+		Ident:      r.Ident,
+		Name:       r.Name,
+		ProjectID:  r.ProjectId,
+		ProviderID: r.ProviderId,
+		SourceID:   r.SourceId,
+	}, nil
+}
+
 // RoleExists reports whether a role exists, in any project. It reads the
 // role's metadata, which is addressed by role ID alone and answers a missing
 // role with 404 under every authorization backend. GetRole cannot answer this
 // without the role's project: without one it looks in the default project.
 func (c *Client) RoleExists(ctx context.Context, roleID string) (bool, error) {
-	_, resp, err := c.sdk.RoleAPI.GetRoleMetadata(ctx, roleID).Execute()
-	if err := wrapGenErr("get role metadata", resp, err); err != nil {
+	if _, err := c.GetRoleMetadata(ctx, roleID); err != nil {
 		if IsNotFound(err) {
 			return false, nil
 		}
@@ -177,6 +227,28 @@ func (c *Client) UpdateRole(ctx context.Context, projectID, roleID string, req R
 	r, err := c.sdk.Roles.Update(ctx, roleID, body, lakekeeper.WithProject(projectID))
 	if err != nil {
 		return nil, wrapErr(err)
+	}
+	return roleFromSDK(r), nil
+}
+
+// UpdateRoleSourceSystem changes the provider and source ID of a role in a
+// project.
+func (c *Client) UpdateRoleSourceSystem(ctx context.Context, projectID, roleID string, req RoleSourceSystemRequest) (*Role, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("update role source system: project id is empty")
+	}
+	if req.ProviderID == "" {
+		return nil, fmt.Errorf("update role source system: provider id is empty")
+	}
+	if req.SourceID == "" {
+		return nil, fmt.Errorf("update role source system: source id is empty")
+	}
+	r, resp, err := c.sdk.RoleAPI.UpdateRoleSourceSystem(ctx, roleID).
+		XProjectId(projectID).
+		UpdateRoleSourceSystemRequest(*managementv1.NewUpdateRoleSourceSystemRequest(req.ProviderID, req.SourceID)).
+		Execute()
+	if err := wrapGenErr("update role source system", resp, err); err != nil {
+		return nil, err
 	}
 	return roleFromSDK(r), nil
 }
