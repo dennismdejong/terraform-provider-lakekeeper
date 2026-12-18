@@ -4,11 +4,14 @@ resource "lakekeeper_project" "bi" {
 
 # create a warehouse: S3 storage with Access Key
 resource "lakekeeper_warehouse" "aws" {
-  project_id     = lakekeeper_project.bi.id
-  name           = "aws"
-  protected      = false
-  active         = true
-  managed_access = true
+  allowed_format_versions = [1, 2, 3]
+  default_format_version  = 2
+  managed_by              = "self-managed"
+  project_id              = lakekeeper_project.bi.id
+  name                    = "aws"
+  protected               = false
+  active                  = true
+  managed_access          = true
   storage_profile = {
     s3 = {
       region = "us-east-1"

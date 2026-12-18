@@ -33,9 +33,12 @@ data "lakekeeper_warehouse" "foo" {
 ### Read-Only
 
 - `active` (Boolean) Whether the warehouse is active.
+- `allowed_format_versions` (Set of Number) Set of Iceberg table format versions that may be created in, or upgraded to, within this warehouse. Must be a non-empty subset of `[1, 2, 3]`. When omitted on create, the server allows all versions.
+- `default_format_version` (Number) Default Iceberg table format version applied when a create-table request does not specify one. Must be a member of `allowed_format_versions`. When omitted, the server resolves it to v2 if allowed, otherwise the highest allowed version.
 - `delete_profile` (Attributes) The delete profile for the warehouse. It can be either a soft or hard delete profile. (see [below for nested schema](#nestedatt--delete_profile))
 - `id` (String) The internal ID the warehouse. In the form: {{project_id}}/{{warehouse_id}}
 - `managed_access` (Boolean) Whether managed access is active for this warehouse.
+- `managed_by` (String) Who manages the warehouse's specification: `self-managed` leaves it mutable by the warehouse's owners; `instance-admin` restricts spec changes to instance administrators. Default is `self-managed`. Creating an `instance-admin` warehouse or setting or clearing this attribute requires instance-admin privilege.
 - `name` (String) Name of the warehouse.
 - `protected` (Boolean) Whether the warehouse is protected from being deleted.
 - `storage_profile` (Attributes) The storage profile of the warehouse. One of `s3`, `adls` or `gcs`. (see [below for nested schema](#nestedatt--storage_profile))

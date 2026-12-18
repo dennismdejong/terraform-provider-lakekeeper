@@ -22,11 +22,14 @@ resource "lakekeeper_project" "bi" {
 
 # create a warehouse: S3 storage with Access Key
 resource "lakekeeper_warehouse" "aws" {
-  project_id     = lakekeeper_project.bi.id
-  name           = "aws"
-  protected      = false
-  active         = true
-  managed_access = true
+  allowed_format_versions = [1, 2, 3]
+  default_format_version  = 2
+  managed_by              = "self-managed"
+  project_id              = lakekeeper_project.bi.id
+  name                    = "aws"
+  protected               = false
+  active                  = true
+  managed_access          = true
   storage_profile = {
     s3 = {
       region = "us-east-1"
@@ -126,8 +129,11 @@ resource "lakekeeper_warehouse" "adls" {
 ### Optional
 
 - `active` (Boolean) Whether the warehouse is active. Default is `true`.
+- `allowed_format_versions` (Set of Number) Set of Iceberg table format versions that may be created in, or upgraded to, within this warehouse. Must be a non-empty subset of `[1, 2, 3]`. When omitted on create, the server allows all versions.
+- `default_format_version` (Number) Default Iceberg table format version applied when a create-table request does not specify one. Must be a member of `allowed_format_versions`. When omitted, the server resolves it to v2 if allowed, otherwise the highest allowed version.
 - `delete_profile` (Attributes) The delete profile for the warehouse. It can be either a soft or hard delete profile. Default: `hard` (see [below for nested schema](#nestedatt--delete_profile))
 - `managed_access` (Boolean) Whether the managed access is configured on this warehouse. Default is `false`.
+- `managed_by` (String) Who manages the warehouse's specification: `self-managed` leaves it mutable by the warehouse's owners; `instance-admin` restricts spec changes to instance administrators. Default is `self-managed`. Creating an `instance-admin` warehouse or setting or clearing this attribute requires instance-admin privilege.
 - `protected` (Boolean) Whether the warehouse is protected from being deleted. While it is `true`, destroying or replacing the warehouse fails: set it to `false` and apply first. Default is `false`.
 
 ### Read-Only

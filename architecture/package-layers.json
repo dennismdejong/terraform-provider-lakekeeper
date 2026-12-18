@@ -73,9 +73,9 @@
       "pos": [330, 400],
       "size": [190, 64],
       "sources": [
-        { "path": "internal/provider/warehouse/warehouse.go", "line": 55, "end_line": 55, "label": "ResourceModel.WarehouseRequest" },
-        { "path": "internal/provider/warehouse/warehouse.go", "line": 160, "end_line": 160, "label": "Refresh(prior, warehouse)" },
-        { "path": "internal/provider/resource_warehouse.go", "line": 45, "end_line": 45, "label": "warehouse.ResourceSchema()" }
+        { "path": "internal/provider/warehouse/warehouse.go", "line": 61, "end_line": 61, "label": "ResourceModel.WarehouseRequest" },
+        { "path": "internal/provider/warehouse/warehouse.go", "line": 179, "end_line": 179, "label": "Refresh(prior, warehouse)" },
+        { "path": "internal/provider/resource_warehouse.go", "line": 54, "end_line": 54, "label": "warehouse.ResourceSchema()" }
       ]
     },
     {

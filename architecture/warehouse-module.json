@@ -49,13 +49,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 60,
-          "end_line": 88
+          "line": 69,
+          "end_line": 103
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 231,
-          "end_line": 288
+          "line": 245,
+          "end_line": 338
         }
       ]
     },
@@ -70,13 +70,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 177,
-          "end_line": 207
+          "line": 191,
+          "end_line": 221
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 165,
-          "end_line": 167
+          "line": 179,
+          "end_line": 181
         }
       ]
     },
@@ -91,13 +91,13 @@
       "sources": [
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 165,
-          "end_line": 174
+          "line": 179,
+          "end_line": 188
         },
         {
           "path": "internal/provider/resource_warehouse.go",
-          "line": 203,
-          "end_line": 227
+          "line": 217,
+          "end_line": 241
         }
       ]
     },
@@ -129,7 +129,7 @@
         {
           "path": "internal/provider/warehouse/warehouse.go",
           "line": 25,
-          "end_line": 36
+          "end_line": 39
         }
       ]
     },
@@ -144,13 +144,13 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/schema.go",
-          "line": 14,
-          "end_line": 15
+          "line": 21,
+          "end_line": 22
         },
         {
           "path": "internal/provider/warehouse/schema.go",
-          "line": 80,
-          "end_line": 81
+          "line": 112,
+          "end_line": 113
         },
         {
           "path": "internal/provider/warehouse/storage_profile_schema.go",
@@ -170,13 +170,13 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 126,
-          "end_line": 152
+          "line": 145,
+          "end_line": 171
         },
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 160,
-          "end_line": 198
+          "line": 179,
+          "end_line": 220
         },
         {
           "path": "internal/provider/warehouse/storage_credential.go",
@@ -196,8 +196,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 160,
-          "end_line": 198
+          "line": 179,
+          "end_line": 220
         }
       ]
     },
@@ -212,8 +212,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 203,
-          "end_line": 219
+          "line": 225,
+          "end_line": 244
         },
         {
           "path": "internal/provider/warehouse/storage_profile.go",
@@ -233,8 +233,13 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 51,
-          "end_line": 88
+          "line": 57,
+          "end_line": 107
+        },
+        {
+          "path": "internal/provider/warehouse/format_version_policy.go",
+          "line": 17,
+          "end_line": 29
         }
       ]
     },
@@ -270,8 +275,8 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 259,
-          "end_line": 295
+          "line": 326,
+          "end_line": 362
         },
         {
           "path": "internal/provider/warehouse/delete_profile.go",
@@ -291,8 +296,34 @@
       "sources": [
         {
           "path": "internal/provider/warehouse/warehouse.go",
-          "line": 230,
-          "end_line": 257
+          "line": 258,
+          "end_line": 298
+        },
+        {
+          "path": "internal/provider/warehouse/format_version_policy.go",
+          "line": 72,
+          "end_line": 79
+        }
+      ]
+    },
+    {
+      "id": "policy",
+      "type": "backend",
+      "label": "Format-version policy and managed-by",
+      "sublabel": "allowed, default, managed_by",
+      "stage": 2,
+      "row": 4,
+      "tag": "conversion",
+      "sources": [
+        {
+          "path": "internal/provider/warehouse/format_version_policy.go",
+          "line": 17,
+          "end_line": 70
+        },
+        {
+          "path": "internal/provider/warehouse/warehouse.go",
+          "line": 300,
+          "end_line": 324
         }
       ]
     },
@@ -307,8 +338,8 @@
       "sources": [
         {
           "path": "internal/provider/api/warehouses.go",
-          "line": 27,
-          "end_line": 59
+          "line": 31,
+          "end_line": 75
         }
       ]
     },
@@ -324,12 +355,28 @@
         {
           "path": "internal/provider/api/warehouses.go",
           "line": 11,
-          "end_line": 25
+          "end_line": 29
         },
         {
           "path": "internal/provider/api/warehouses.go",
-          "line": 61,
-          "end_line": 85
+          "line": 77,
+          "end_line": 112
+        }
+      ]
+    },
+    {
+      "id": "apipolicy",
+      "type": "backend",
+      "label": "Policy update endpoints",
+      "sublabel": "format-version policy, managed-by",
+      "stage": 3,
+      "row": 4,
+      "tag": "update only",
+      "sources": [
+        {
+          "path": "internal/provider/api/warehouses.go",
+          "line": 186,
+          "end_line": 203
         }
       ]
     },
@@ -344,13 +391,13 @@
       "sources": [
         {
           "path": "internal/provider/api/warehouses.go",
-          "line": 54,
-          "end_line": 58
+          "line": 70,
+          "end_line": 74
         },
         {
           "path": "internal/provider/api/warehouses.go",
-          "line": 64,
-          "end_line": 67
+          "line": 80,
+          "end_line": 83
         }
       ]
     }
@@ -374,6 +421,13 @@
       "from": "model",
       "to": "request",
       "label": "Terraform model",
+      "variant": "emphasis"
+    },
+    {
+      "id": "model-policy",
+      "from": "model",
+      "to": "policy",
+      "label": "allowed_format_versions / default_format_version / managed_by",
       "variant": "emphasis"
     },
     {
@@ -407,6 +461,20 @@
       "from": "apireq",
       "to": "server",
       "label": "create / update",
+      "variant": "emphasis"
+    },
+    {
+      "id": "policy-apipolicy",
+      "from": "policy",
+      "to": "apipolicy",
+      "label": "update only when changed",
+      "variant": "emphasis"
+    },
+    {
+      "id": "apipolicy-server",
+      "from": "apipolicy",
+      "to": "server",
+      "label": "format-version policy / managed_by",
       "variant": "emphasis"
     },
     {
@@ -470,8 +538,10 @@
       "title": "Write and read back",
       "items": [
         "Create and Update call WarehouseRequest on the plan; the API client sends the warehouse request to Lakekeeper",
+        "Create sends allowed_format_versions, default_format_version and managed_by in the create request; omitted values stay omitted so the server picks the defaults",
+        "Update changes the format-version policy through UpdateWarehouseFormatVersionPolicy and managed_by through SetWarehouseManagedBy only when they changed",
         "Create, Read and Update then call Refresh with the prior (plan, or state in Read) and the server's warehouse",
-        "readServerWarehouse converts the storage profile and delete profile from the server for both Refresh and the data source"
+        "readServerWarehouse converts the storage profile, delete profile, format-version policy and managed_by from the server for both Refresh and the data source"
       ]
     },
     {

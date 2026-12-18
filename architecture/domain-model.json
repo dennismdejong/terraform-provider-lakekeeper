@@ -184,7 +184,7 @@
         {
           "path": "internal/provider/warehouse/warehouse.go",
           "line": 25,
-          "end_line": 36,
+          "end_line": 39,
           "label": "warehouse model"
         }
       ]
