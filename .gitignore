@@ -43,3 +43,6 @@ graphify-out/*
 
 # Archify working folder: scratch renders; `make diagrams` copies finished ones into architecture/
 .archify/
+
+# Local git worktrees
+.worktrees/
