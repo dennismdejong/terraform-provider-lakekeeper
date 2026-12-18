@@ -204,15 +204,18 @@ func Refresh(prior ResourceModel, w *api.Warehouse) (ResourceModel, error) {
 	}
 
 	return ResourceModel{
-		ID:             s.id,
-		WarehouseID:    s.warehouseID,
-		Name:           s.name,
-		ProjectID:      s.projectID,
-		Protected:      s.protected,
-		Active:         s.active,
-		ManagedAccess:  prior.ManagedAccess,
-		DeleteProfile:  s.deleteProfile,
-		StorageProfile: s.storageProfile.resourceModel(),
+		ID:                    s.id,
+		WarehouseID:           s.warehouseID,
+		Name:                  s.name,
+		ProjectID:             s.projectID,
+		Protected:             s.protected,
+		Active:                s.active,
+		ManagedAccess:         prior.ManagedAccess,
+		AllowedFormatVersions: s.allowedFormatVersions,
+		DefaultFormatVersion:  s.defaultFormatVersion,
+		ManagedBy:             s.managedBy,
+		DeleteProfile:         s.deleteProfile,
+		StorageProfile:        s.storageProfile.resourceModel(),
 	}, nil
 }
 
@@ -226,14 +229,17 @@ func DataSourceModelFromAPI(w *api.Warehouse) (DataSourceModel, error) {
 	}
 
 	return DataSourceModel{
-		ID:             s.id,
-		WarehouseID:    s.warehouseID,
-		Name:           s.name,
-		ProjectID:      s.projectID,
-		Protected:      s.protected,
-		Active:         s.active,
-		StorageProfile: s.storageProfile.dataSourceModel(),
-		DeleteProfile:  s.deleteProfile,
+		ID:                    s.id,
+		WarehouseID:           s.warehouseID,
+		Name:                  s.name,
+		ProjectID:             s.projectID,
+		Protected:             s.protected,
+		Active:                s.active,
+		AllowedFormatVersions: s.allowedFormatVersions,
+		DefaultFormatVersion:  s.defaultFormatVersion,
+		ManagedBy:             s.managedBy,
+		StorageProfile:        s.storageProfile.dataSourceModel(),
+		DeleteProfile:         s.deleteProfile,
 	}, nil
 }
 
@@ -242,6 +248,9 @@ func DataSourceModelFromAPI(w *api.Warehouse) (DataSourceModel, error) {
 type serverWarehouse struct {
 	id, warehouseID, name, projectID types.String
 	protected, active                types.Bool
+	allowedFormatVersions            types.Set
+	defaultFormatVersion             types.Int64
+	managedBy                        types.String
 	storageProfile                   storageProfile
 	deleteProfile                    *DeleteProfileModel
 }
@@ -261,17 +270,30 @@ func readServerWarehouse(w *api.Warehouse) (serverWarehouse, error) {
 		return serverWarehouse{}, err
 	}
 
+	managedBy, err := managedByFromAPI(w.ManagedBy)
+	if err != nil {
+		return serverWarehouse{}, err
+	}
+
+	defaultFormatVersion := types.Int64Null()
+	if w.DefaultFormatVersion != nil {
+		defaultFormatVersion = types.Int64Value(int64(*w.DefaultFormatVersion))
+	}
+
 	return serverWarehouse{
 		// The internal ID; see splitInternalID in the provider package, which
 		// this package cannot import.
-		id:             types.StringValue(w.ProjectID + "/" + w.ID),
-		warehouseID:    types.StringValue(w.ID),
-		name:           types.StringValue(w.Name),
-		projectID:      types.StringValue(w.ProjectID),
-		protected:      types.BoolValue(w.Protected),
-		active:         types.BoolValue(w.IsActive()),
-		storageProfile: sp,
-		deleteProfile:  deleteProfile,
+		id:                    types.StringValue(w.ProjectID + "/" + w.ID),
+		warehouseID:           types.StringValue(w.ID),
+		name:                  types.StringValue(w.Name),
+		projectID:             types.StringValue(w.ProjectID),
+		protected:             types.BoolValue(w.Protected),
+		active:                types.BoolValue(w.IsActive()),
+		allowedFormatVersions: formatVersionSet(w.AllowedFormatVersions),
+		defaultFormatVersion:  defaultFormatVersion,
+		managedBy:             managedBy,
+		storageProfile:        sp,
+		deleteProfile:         deleteProfile,
 	}, nil
 }
 
@@ -288,6 +310,16 @@ func managedByFromModel(v types.String) (string, error) {
 		return managedBy, nil
 	default:
 		return "", fmt.Errorf("incorrect managed_by: %s, valid: [%s,%s]", managedBy, api.WarehouseManagedBySelfManaged, api.WarehouseManagedByInstanceAdmin)
+	}
+}
+
+// managedByFromAPI converts the server's managed_by value into the model form.
+func managedByFromAPI(v string) (types.String, error) {
+	switch v {
+	case api.WarehouseManagedBySelfManaged, api.WarehouseManagedByInstanceAdmin:
+		return types.StringValue(v), nil
+	default:
+		return types.String{}, fmt.Errorf("incorrect managed_by: %s, valid: [%s,%s]", v, api.WarehouseManagedBySelfManaged, api.WarehouseManagedByInstanceAdmin)
 	}
 }
 

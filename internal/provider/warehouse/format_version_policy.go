@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -66,4 +67,13 @@ func formatVersionPolicy(allowedSet types.Set, defaultVersion types.Int64, requi
 	}
 
 	return allowed, defaultFormatVersion, nil
+}
+
+// formatVersionSet builds the Terraform set for a server's allowed versions.
+func formatVersionSet(versions []int32) types.Set {
+	elems := make([]attr.Value, len(versions))
+	for i, v := range versions {
+		elems[i] = types.Int64Value(int64(v))
+	}
+	return types.SetValueMust(types.Int64Type, elems)
 }

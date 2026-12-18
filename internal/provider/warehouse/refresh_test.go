@@ -13,13 +13,16 @@ import (
 
 func serverWarehouse(sp api.StorageProfile, dp *api.DeleteProfile) *api.Warehouse {
 	return &api.Warehouse{
-		ID:             "wh-id",
-		ProjectID:      "project-id",
-		Name:           "wh",
-		Protected:      true,
-		Status:         api.WarehouseStatusActive,
-		StorageProfile: sp,
-		DeleteProfile:  dp,
+		ID:                    "wh-id",
+		ProjectID:             "project-id",
+		Name:                  "wh",
+		Protected:             true,
+		Status:                api.WarehouseStatusActive,
+		AllowedFormatVersions: []int32{1, 2},
+		DefaultFormatVersion:  new(int32(2)),
+		ManagedBy:             api.WarehouseManagedBySelfManaged,
+		StorageProfile:        sp,
+		DeleteProfile:         dp,
 	}
 }
 
@@ -74,12 +77,15 @@ func TestRefresh_TopLevelAttributes(t *testing.T) {
 	}
 
 	want := warehouse.ResourceModel{
-		ID:          types.StringValue("project-id/wh-id"),
-		WarehouseID: types.StringValue("wh-id"),
-		Name:        types.StringValue("wh"),
-		ProjectID:   types.StringValue("project-id"),
-		Protected:   types.BoolValue(true),
-		Active:      types.BoolValue(false),
+		ID:                    types.StringValue("project-id/wh-id"),
+		WarehouseID:           types.StringValue("wh-id"),
+		Name:                  types.StringValue("wh"),
+		ProjectID:             types.StringValue("project-id"),
+		Protected:             types.BoolValue(true),
+		Active:                types.BoolValue(false),
+		AllowedFormatVersions: int64Set(1, 2),
+		DefaultFormatVersion:  types.Int64Value(2),
+		ManagedBy:             types.StringValue(api.WarehouseManagedBySelfManaged),
 		StorageProfile: &warehouse.StorageProfileModel{GCS: &warehouse.GCSStorageProfileModel{
 			Bucket:    types.StringValue("bucket"),
 			KeyPrefix: types.StringNull(),
@@ -87,6 +93,52 @@ func TestRefresh_TopLevelAttributes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestRefresh_FormatVersionPolicyAndManagedBy(t *testing.T) {
+	w := serverWarehouse(&api.GCSStorageProfile{Bucket: "bucket"}, nil)
+	w.AllowedFormatVersions = []int32{1, 3}
+	w.DefaultFormatVersion = new(int32(3))
+	w.ManagedBy = api.WarehouseManagedByInstanceAdmin
+	prior := warehouse.ResourceModel{
+		AllowedFormatVersions: int64Set(1),
+		DefaultFormatVersion:  types.Int64Value(1),
+		ManagedBy:             types.StringValue(api.WarehouseManagedBySelfManaged),
+	}
+	got, err := warehouse.Refresh(prior, w)
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if !got.AllowedFormatVersions.Equal(int64Set(1, 3)) {
+		t.Errorf("allowed_format_versions: got %v, want %v", got.AllowedFormatVersions, int64Set(1, 3))
+	}
+	if got.DefaultFormatVersion != types.Int64Value(3) {
+		t.Errorf("default_format_version: got %v, want %v", got.DefaultFormatVersion, types.Int64Value(3))
+	}
+	if got.ManagedBy != types.StringValue(api.WarehouseManagedByInstanceAdmin) {
+		t.Errorf("managed_by: got %v, want %v", got.ManagedBy, types.StringValue(api.WarehouseManagedByInstanceAdmin))
+	}
+}
+
+func TestRefresh_NullableDefaultFormatVersion(t *testing.T) {
+	w := serverWarehouse(&api.GCSStorageProfile{Bucket: "b"}, nil)
+	w.DefaultFormatVersion = nil
+
+	got, err := warehouse.Refresh(warehouse.ResourceModel{}, w)
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if !got.DefaultFormatVersion.IsNull() {
+		t.Errorf("Refresh default_format_version: got %v, want null", got.DefaultFormatVersion)
+	}
+
+	ds, err := warehouse.DataSourceModelFromAPI(w)
+	if err != nil {
+		t.Fatalf("DataSourceModelFromAPI: %v", err)
+	}
+	if !ds.DefaultFormatVersion.IsNull() {
+		t.Errorf("DataSourceModelFromAPI default_format_version: got %v, want null", ds.DefaultFormatVersion)
 	}
 }
 
@@ -285,6 +337,15 @@ func TestRefresh_Errors(t *testing.T) {
 			w:       serverWarehouse(&api.GCSStorageProfile{Bucket: "b"}, &api.DeleteProfile{Type: "later"}),
 			wantErr: "incorrect delete profile type: later",
 		},
+		{
+			name: "unknown managed_by",
+			w: func() *api.Warehouse {
+				w := serverWarehouse(&api.GCSStorageProfile{Bucket: "b"}, nil)
+				w.ManagedBy = "other"
+				return w
+			}(),
+			wantErr: "incorrect managed_by: other",
+		},
 	}
 
 	for _, tt := range tests {
@@ -364,14 +425,17 @@ func TestDataSourceModelFromAPI(t *testing.T) {
 			}
 
 			want := warehouse.DataSourceModel{
-				ID:             types.StringValue("project-id/wh-id"),
-				WarehouseID:    types.StringValue("wh-id"),
-				Name:           types.StringValue("wh"),
-				ProjectID:      types.StringValue("project-id"),
-				Protected:      types.BoolValue(true),
-				Active:         types.BoolValue(true),
-				StorageProfile: tt.want,
-				DeleteProfile:  &warehouse.DeleteProfileModel{Type: types.StringValue("soft"), ExpirationSeconds: types.Int32Value(60)},
+				ID:                    types.StringValue("project-id/wh-id"),
+				WarehouseID:           types.StringValue("wh-id"),
+				Name:                  types.StringValue("wh"),
+				ProjectID:             types.StringValue("project-id"),
+				Protected:             types.BoolValue(true),
+				Active:                types.BoolValue(true),
+				AllowedFormatVersions: int64Set(1, 2),
+				DefaultFormatVersion:  types.Int64Value(2),
+				ManagedBy:             types.StringValue(api.WarehouseManagedBySelfManaged),
+				StorageProfile:        tt.want,
+				DeleteProfile:         &warehouse.DeleteProfileModel{Type: types.StringValue("soft"), ExpirationSeconds: types.Int32Value(60)},
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("got  %+v\nwant %+v", got, want)
