@@ -30,27 +30,29 @@ const (
 // wireRoutes maps "METHOD path" to the canned response. Routes not listed
 // answer 204 No Content.
 var wireRoutes = map[string]string{
-	"GET /management/v1/info":                             `{"authz-backend":"openfga","bootstrapped":true,"default-project-id":"00000000-0000-0000-0000-000000000000","aws-system-identities-enabled":true,"azure-system-identities-enabled":false,"gcp-system-identities-enabled":true,"server-id":"s1","version":"0.15.0","lakekeeper-version":"0.15.0","queues":["tabular_expiration"],"license-status":{"valid":true,"license-type":"Apache-2.0"},"managed-role-providers":[]}`,
-	"POST /management/v1/project":                         `{"project-id":"p1"}`,
-	"GET /management/v1/project":                          `{"project-id":"p1","project-name":"proj"}`,
-	"GET /management/v1/project-list":                     `{"projects":[{"project-id":"p1","project-name":"proj"},{"project-id":"p2","project-name":"other"}]}`,
-	"POST /management/v1/role":                            roleJSON,
-	"GET /management/v1/role":                             `{"roles":[` + roleJSON + `],"next-page-token":"next"}`,
-	"POST /management/v1/search/role":                     `{"roles":[` + roleJSON + `]}`,
-	"GET /management/v1/role/r1":                          roleJSON,
-	"POST /management/v1/role/r1":                         roleJSON,
-	"PUT /management/v1/role/r1":                          roleJSON,
-	"POST /management/v1/user":                            userJSON,
-	"GET /management/v1/user":                             `{"users":[` + userJSON + `]}`,
-	"GET /management/v1/user/oidc~a%2Fb":                  userJSON,
-	"GET /management/v1/user/oidc~a%2Fb/roles":            `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
-	"GET /management/v1/user/oidc~a%2Fb/roles/transitive": `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
-	"GET /management/v1/whoami":                           strings.TrimSuffix(userJSON, "}") + `,"is-instance-admin":false}`,
-	"POST /management/v1/warehouse":                       warehouseJSON,
-	"GET /management/v1/warehouse":                        `{"warehouses":[` + warehouseJSON + `,` + strings.NewReplacer(`"w1"`, `"w2"`, `"wh"`, `"other"`, `"protected":true`, `"protected":false`).Replace(warehouseJSON) + `]}`,
-	"GET /management/v1/warehouse/w1":                     warehouseJSON,
-	"POST /management/v1/warehouse/w1/rename":             warehouseJSON,
-	"POST /management/v1/warehouse/w1/protection":         `{"protected":true}`,
+	"GET /management/v1/info":                                `{"authz-backend":"openfga","bootstrapped":true,"default-project-id":"00000000-0000-0000-0000-000000000000","aws-system-identities-enabled":true,"azure-system-identities-enabled":false,"gcp-system-identities-enabled":true,"server-id":"s1","version":"0.15.0","lakekeeper-version":"0.15.0","queues":["tabular_expiration"],"license-status":{"valid":true,"license-type":"Apache-2.0"},"managed-role-providers":[]}`,
+	"POST /management/v1/project":                            `{"project-id":"p1"}`,
+	"GET /management/v1/project":                             `{"project-id":"p1","project-name":"proj"}`,
+	"GET /management/v1/project-list":                        `{"projects":[{"project-id":"p1","project-name":"proj"},{"project-id":"p2","project-name":"other"}]}`,
+	"POST /management/v1/role":                               roleJSON,
+	"GET /management/v1/role":                                `{"roles":[` + roleJSON + `],"next-page-token":"next"}`,
+	"POST /management/v1/search/role":                        `{"roles":[` + roleJSON + `]}`,
+	"GET /management/v1/role/r1":                             roleJSON,
+	"POST /management/v1/role/r1":                            roleJSON,
+	"PUT /management/v1/role/r1":                             roleJSON,
+	"POST /management/v1/user":                               userJSON,
+	"GET /management/v1/user":                                `{"users":[` + userJSON + `]}`,
+	"GET /management/v1/user/oidc~a%2Fb":                     userJSON,
+	"GET /management/v1/user/oidc~a%2Fb/roles":               `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
+	"GET /management/v1/user/oidc~a%2Fb/roles/transitive":    `{"roles":[{"id":"r1","ident":"lakekeeper/r1","name":"role"}]}`,
+	"GET /management/v1/whoami":                              strings.TrimSuffix(userJSON, "}") + `,"is-instance-admin":false}`,
+	"POST /management/v1/warehouse":                          warehouseJSON,
+	"GET /management/v1/warehouse":                           `{"warehouses":[` + warehouseJSON + `,` + strings.NewReplacer(`"w1"`, `"w2"`, `"wh"`, `"other"`, `"protected":true`, `"protected":false`).Replace(warehouseJSON) + `]}`,
+	"GET /management/v1/warehouse/w1":                        warehouseJSON,
+	"POST /management/v1/warehouse/w1/rename":                warehouseJSON,
+	"POST /management/v1/warehouse/w1/protection":            `{"protected":true}`,
+	"POST /management/v1/warehouse/w1/format-version-policy": warehouseJSON,
+	"POST /management/v1/warehouse/w1/managed-by":            warehouseJSON,
 
 	"GET /management/v1/warehouse/w1/table/t1/protection":               `{"protected":true}`,
 	"POST /management/v1/warehouse/w1/table/t1/protection":              `{"protected":false}`,
@@ -218,6 +220,21 @@ func TestWire(t *testing.T) {
 	})
 	step("CreateWarehouse soft delete profile", func() (any, error) {
 		return c.CreateWarehouse(ctx, "p1", CreateWarehouseRequest{Name: "wh", StorageProfile: &GCSStorageProfile{Bucket: "b"}, StorageCredential: &GCSSystemIdentityCredential{}, DeleteProfile: &DeleteProfile{Type: DeleteProfileTypeSoft, ExpirationSeconds: 600}})
+	})
+	step("CreateWarehouse format version policy and managed by", func() (any, error) {
+		return c.CreateWarehouse(ctx, "p1", CreateWarehouseRequest{
+			Name: "wh", StorageProfile: &GCSStorageProfile{Bucket: "b"}, StorageCredential: &GCSSystemIdentityCredential{},
+			AllowedFormatVersions: []int32{1, 3}, DefaultFormatVersion: new(int32(1)), ManagedBy: WarehouseManagedByInstanceAdmin,
+		})
+	})
+	step("UpdateWarehouseFormatVersionPolicy", func() (any, error) {
+		return none(c.UpdateWarehouseFormatVersionPolicy(ctx, "w1", []int32{2, 3}, new(int32(3))))
+	})
+	step("UpdateWarehouseFormatVersionPolicy without default", func() (any, error) {
+		return none(c.UpdateWarehouseFormatVersionPolicy(ctx, "w1", []int32{1, 2}, nil))
+	})
+	step("SetWarehouseManagedBy", func() (any, error) {
+		return none(c.SetWarehouseManagedBy(ctx, "w1", WarehouseManagedByInstanceAdmin))
 	})
 	step("GetWarehouse", func() (any, error) { return c.GetWarehouse(ctx, "w1") })
 	step("ListWarehouses", func() (any, error) { return c.ListWarehouses(ctx, "p1") })

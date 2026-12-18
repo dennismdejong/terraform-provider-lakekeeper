@@ -500,3 +500,61 @@ func TestGetUserRolesTransitiveUnsupported(t *testing.T) {
 		t.Errorf("IsNotImplemented(%v) or IsNotFound(%v) wrong", err, err)
 	}
 }
+
+func TestGetWarehouseFormatVersionAndManagedBy(t *testing.T) {
+	body := strings.Replace(warehouseJSON,
+		`"allowed-format-versions":[1,2]`,
+		`"allowed-format-versions":[1,3],"default-format-version":3,"managed-by":"instance-admin"`, 1)
+	got, err := cannedServer(t, http.StatusOK, body).GetWarehouse(t.Context(), "w1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.AllowedFormatVersions, []int32{1, 3}) {
+		t.Errorf("allowed format versions: got %v, want %v", got.AllowedFormatVersions, []int32{1, 3})
+	}
+	if got.DefaultFormatVersion == nil || *got.DefaultFormatVersion != 3 {
+		t.Errorf("default format version: got %v, want 3", got.DefaultFormatVersion)
+	}
+	if got.ManagedBy != WarehouseManagedByInstanceAdmin {
+		t.Errorf("managed_by: got %q, want %q", got.ManagedBy, WarehouseManagedByInstanceAdmin)
+	}
+}
+
+func TestGetWarehouseManagedByDefaultsToSelfManaged(t *testing.T) {
+	got, err := cannedServer(t, http.StatusOK, warehouseJSON).GetWarehouse(t.Context(), "w1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ManagedBy != WarehouseManagedBySelfManaged {
+		t.Errorf("managed_by: got %q, want %q", got.ManagedBy, WarehouseManagedBySelfManaged)
+	}
+	if got.DefaultFormatVersion != nil {
+		t.Errorf("default format version: got %v, want nil", got.DefaultFormatVersion)
+	}
+	if !reflect.DeepEqual(got.AllowedFormatVersions, []int32{1, 2}) {
+		t.Errorf("allowed format versions: got %v, want %v", got.AllowedFormatVersions, []int32{1, 2})
+	}
+}
+
+func TestGetWarehouseRejectsUnknownManagedBy(t *testing.T) {
+	body := strings.Replace(warehouseJSON, `"name":"wh"`, `"name":"wh","managed-by":"other"`, 1)
+	_, err := cannedServer(t, http.StatusOK, body).GetWarehouse(t.Context(), "w1")
+	if err == nil || !strings.Contains(err.Error(), "incorrect managed_by: other") {
+		t.Fatalf("GetWarehouse error = %v, want incorrect managed_by: other", err)
+	}
+	if _, ok := errors.AsType[*Error](err); !ok {
+		t.Errorf("GetWarehouse error type = %T, want *api.Error", err)
+	}
+}
+
+func TestWarehousePolicyAndManagedByErrorsCarryStatusCode(t *testing.T) {
+	c := cannedServer(t, http.StatusForbidden, `{"error":{"code":403,"message":"forbidden","type":"Forbidden"}}`)
+	err := c.UpdateWarehouseFormatVersionPolicy(t.Context(), "w1", []int32{1, 2}, nil)
+	if err == nil || StatusCode(err) != http.StatusForbidden || !strings.Contains(err.Error(), "update warehouse format version policy") {
+		t.Errorf("UpdateWarehouseFormatVersionPolicy error = %v (status %d)", err, StatusCode(err))
+	}
+	err = c.SetWarehouseManagedBy(t.Context(), "w1", WarehouseManagedBySelfManaged)
+	if err == nil || StatusCode(err) != http.StatusForbidden || !strings.Contains(err.Error(), "set warehouse managed by") {
+		t.Errorf("SetWarehouseManagedBy error = %v (status %d)", err, StatusCode(err))
+	}
+}

@@ -108,6 +108,12 @@ const (
 	WarehouseStatusInactive = "inactive"
 )
 
+// Warehouse managed-by markers.
+const (
+	WarehouseManagedBySelfManaged   = "self-managed"
+	WarehouseManagedByInstanceAdmin = "instance-admin"
+)
+
 // Delete profile types.
 const (
 	DeleteProfileTypeHard = "hard"

@@ -198,9 +198,26 @@
   {"delete-profile":{"expiration-seconds":600,"type":"soft"},"storage-credential":{"credential-type":"gcp-system-identity","type":"gcs"},"storage-profile":{"bucket":"b","type":"gcs"},"warehouse-name":"wh"}
 < string "w1"
 
+## CreateWarehouse format version policy and managed by
+> POST /management/v1/warehouse [x-project-id: p1]
+  {"allowed-format-versions":[1,3],"default-format-version":1,"managed-by":"instance-admin","storage-credential":{"credential-type":"gcp-system-identity","type":"gcs"},"storage-profile":{"bucket":"b","type":"gcs"},"warehouse-name":"wh"}
+< string "w1"
+
+## UpdateWarehouseFormatVersionPolicy
+> POST /management/v1/warehouse/w1/format-version-policy
+  {"allowed-format-versions":[2,3],"default-format-version":3}
+
+## UpdateWarehouseFormatVersionPolicy without default
+> POST /management/v1/warehouse/w1/format-version-policy
+  {"allowed-format-versions":[1,2]}
+
+## SetWarehouseManagedBy
+> POST /management/v1/warehouse/w1/managed-by
+  {"managed-by":"instance-admin"}
+
 ## GetWarehouse
 > GET /management/v1/warehouse/w1
-< *api.Warehouse {"ID":"w1","ProjectID":"p1","Name":"wh","Protected":true,"Status":"active","StorageProfile":{"Bucket":"b","Region":"r","STSEnabled":true,"KeyPrefix":"p","AllowAlternativeProtocols":true,"AssumeRoleARN":"arn:a","AWSKMSKeyARN":"arn:k","Endpoint":"http://e","Flavor":"s3-compat","PathStyleAccess":true,"PushS3DeleteDisabled":false,"RemoteSigningURLStyle":"path","STSRoleARN":"arn:s","STSTokenValiditySeconds":60},"DeleteProfile":{"Type":"soft","ExpirationSeconds":600}}
+< *api.Warehouse {"ID":"w1","ProjectID":"p1","Name":"wh","Protected":true,"Status":"active","AllowedFormatVersions":[1,2],"DefaultFormatVersion":null,"ManagedBy":"self-managed","StorageProfile":{"Bucket":"b","Region":"r","STSEnabled":true,"KeyPrefix":"p","AllowAlternativeProtocols":true,"AssumeRoleARN":"arn:a","AWSKMSKeyARN":"arn:k","Endpoint":"http://e","Flavor":"s3-compat","PathStyleAccess":true,"PushS3DeleteDisabled":false,"RemoteSigningURLStyle":"path","STSRoleARN":"arn:s","STSTokenValiditySeconds":60},"DeleteProfile":{"Type":"soft","ExpirationSeconds":600}}
 
 ## ListWarehouses
 > GET /management/v1/warehouse [x-project-id: p1]
