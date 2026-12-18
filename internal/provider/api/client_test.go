@@ -178,6 +178,12 @@ func TestErrorsCarryStatusCode(t *testing.T) {
 	if _, err := c.LoadNamespace(ctx, "p", "w", []string{"n"}); !IsNotFound(err) {
 		t.Fatalf("LoadNamespace: IsNotFound(%v) = false", err)
 	}
+	if _, err := c.GetNamespaceProtection(ctx, "w", "n"); !IsNotFound(err) {
+		t.Fatalf("GetNamespaceProtection: IsNotFound(%v) = false", err)
+	}
+	if _, err := c.SetNamespaceProtection(ctx, "w", "n", true); !IsNotFound(err) {
+		t.Fatalf("SetNamespaceProtection: IsNotFound(%v) = false", err)
+	}
 
 	// Iceberg catalog client, whose config request finds no warehouse.
 	if _, err := c.Catalog(ctx, "p", "w"); !IsNotFound(err) {

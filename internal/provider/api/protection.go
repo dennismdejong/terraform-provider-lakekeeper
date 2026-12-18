@@ -8,8 +8,22 @@ import (
 	managementv1 "github.com/lakekeeper/go-lakekeeper/pkg/apis/management/v1"
 )
 
-// Tabular protection endpoints are addressed by warehouse ID and the table,
+// Protection endpoints are addressed by warehouse ID and the namespace, table,
 // view or generic-table ID. They do not take a project.
+
+// GetNamespaceProtection reports whether a namespace is protected from deletion.
+func (c *Client) GetNamespaceProtection(ctx context.Context, warehouseID, namespaceID string) (bool, error) {
+	r, resp, err := c.sdk.WarehouseAPI.GetNamespaceProtection(ctx, warehouseID, namespaceID).Execute()
+	return protectionFromSDK("get namespace protection", r, resp, err)
+}
+
+// SetNamespaceProtection sets a namespace's protection flag and returns the
+// value the server now holds.
+func (c *Client) SetNamespaceProtection(ctx context.Context, warehouseID, namespaceID string, protected bool) (bool, error) {
+	r, resp, err := c.sdk.WarehouseAPI.SetNamespaceProtection(ctx, warehouseID, namespaceID).
+		SetProtectionRequest(*managementv1.NewSetProtectionRequest(protected)).Execute()
+	return protectionFromSDK("set namespace protection", r, resp, err)
+}
 
 // GetTableProtection reports whether a table is protected from deletion.
 func (c *Client) GetTableProtection(ctx context.Context, warehouseID, tableID string) (bool, error) {

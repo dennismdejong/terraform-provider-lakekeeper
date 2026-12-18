@@ -52,6 +52,8 @@ var wireRoutes = map[string]string{
 	"POST /management/v1/warehouse/w1/rename":             warehouseJSON,
 	"POST /management/v1/warehouse/w1/protection":         `{"protected":true}`,
 
+	"GET /management/v1/warehouse/w1/namespace/n1/protection":           `{"protected":true}`,
+	"POST /management/v1/warehouse/w1/namespace/n1/protection":          `{"protected":false}`,
 	"GET /management/v1/warehouse/w1/table/t1/protection":               `{"protected":true}`,
 	"POST /management/v1/warehouse/w1/table/t1/protection":              `{"protected":false}`,
 	"GET /management/v1/warehouse/w1/view/v1/protection":                `{"protected":true}`,
@@ -228,6 +230,8 @@ func TestWire(t *testing.T) {
 	step("DeactivateWarehouse", func() (any, error) { return none(c.DeactivateWarehouse(ctx, "w1")) })
 	step("RenameWarehouse", func() (any, error) { return none(c.RenameWarehouse(ctx, "w1", "new")) })
 	step("SetWarehouseProtection", func() (any, error) { return none(c.SetWarehouseProtection(ctx, "w1", true)) })
+	step("GetNamespaceProtection", func() (any, error) { return c.GetNamespaceProtection(ctx, "w1", "n1") })
+	step("SetNamespaceProtection", func() (any, error) { return c.SetNamespaceProtection(ctx, "w1", "n1", false) })
 	step("GetTableProtection", func() (any, error) { return c.GetTableProtection(ctx, "w1", "t1") })
 	step("SetTableProtection", func() (any, error) { return c.SetTableProtection(ctx, "w1", "t1", false) })
 	step("GetViewProtection", func() (any, error) { return c.GetViewProtection(ctx, "w1", "v1") })
