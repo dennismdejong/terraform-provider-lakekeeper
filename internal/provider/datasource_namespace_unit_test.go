@@ -19,7 +19,7 @@ func TestExistingNamespaceRead(t *testing.T) {
 	const warehouse = "22222222-2222-4222-8222-222222222222"
 	const namespace = "33333333-3333-4333-8333-333333333333"
 	const name = "operational.lims.inventory.gold"
-	for _, scenario := range []string{"nested", "invalid path", "wrong project", "wrong warehouse", "inactive", "missing namespace", "wrong path", "missing UUID", "missing managed access", "forbidden"} {
+	for _, scenario := range []string{"nested", "invalid path", "wrong project", "wrong warehouse", "inactive", "missing namespace", "wrong path", "missing UUID", "missing managed access", "protection error", "forbidden"} {
 		t.Run(scenario, func(t *testing.T) {
 			catalogReads := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +67,20 @@ func TestExistingNamespaceRead(t *testing.T) {
 					if scenario == "missing UUID" {
 						id = ""
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"namespace": parts, "properties": map[string]string{"namespace_id": id}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"namespace": parts, "properties": map[string]string{"namespace_id": id, "comment": "hello", "owner": "me"}})
 				case "/management/v1/permissions/namespace/" + namespace:
 					body := map[string]bool{"managed-access-inherited": false}
 					if scenario != "missing managed access" {
 						body["managed-access"] = true
 					}
 					_ = json.NewEncoder(w).Encode(body)
+				case "/management/v1/warehouse/" + warehouse + "/namespace/" + namespace + "/protection":
+					if scenario == "protection error" {
+						w.WriteHeader(http.StatusInternalServerError)
+						_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 500, "type": "Test", "message": "protection"}})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"protected": true})
 				default:
 					t.Errorf("unexpected request: %s", r.URL.Path)
 					w.WriteHeader(http.StatusNotFound)
@@ -95,6 +102,7 @@ func TestExistingNamespaceRead(t *testing.T) {
 			}
 			model := lakekeeperNamespaceDataSourceModel{
 				ProjectID: types.StringValue(project), WarehouseID: types.StringValue(warehouse), Name: types.StringValue(testName),
+				Protected: types.BoolNull(), Properties: types.MapNull(types.StringType), Comment: types.StringNull(),
 			}
 			if diags := state.Set(ctx, &model); diags.HasError() {
 				t.Fatal(diags)
@@ -108,8 +116,15 @@ func TestExistingNamespaceRead(t *testing.T) {
 				if diags := resp.State.Get(ctx, &model); diags.HasError() {
 					t.Fatal(diags)
 				}
-				if model.NamespaceID.ValueString() != namespace || !model.ManagedAccess.ValueBool() {
+				if model.NamespaceID.ValueString() != namespace || !model.ManagedAccess.ValueBool() || !model.Protected.ValueBool() || model.Comment.ValueString() != "hello" {
 					t.Fatalf("unexpected state: %+v", model)
+				}
+				var props map[string]string
+				if diags := model.Properties.ElementsAs(ctx, &props, false); diags.HasError() {
+					t.Fatal(diags)
+				}
+				if len(props) != 1 || props["owner"] != "me" {
+					t.Fatalf("unexpected properties: %v", props)
 				}
 			}
 			if (scenario == "invalid path" || scenario == "wrong project" || scenario == "wrong warehouse" || scenario == "inactive") && catalogReads != 0 {
