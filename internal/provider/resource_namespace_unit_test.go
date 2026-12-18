@@ -94,6 +94,7 @@ func TestNamespaceReadNotFound(t *testing.T) {
 				ManagedAccess: types.BoolNull(),
 				Properties:    types.MapNull(types.StringType),
 				Comment:       types.StringNull(),
+				Protected:     types.BoolNull(),
 				ProjectID:     types.StringValue(project),
 				WarehouseName: types.StringValue("wh"),
 				Name:          types.StringValue("sales"),
@@ -131,22 +132,39 @@ func TestNamespaceReadProperties(t *testing.T) {
 	const warehouse = "22222222-2222-4222-8222-222222222222"
 	const namespace = "33333333-3333-4333-8333-333333333333"
 	for _, tc := range []struct {
-		name        string
-		properties  string
-		wantProps   map[string]string
-		wantComment string
+		name             string
+		properties       string
+		protectionStatus int
+		protectionBody   string
+		wantProps        map[string]string
+		wantComment      string
+		wantProtected    bool
+		wantError        string
 	}{
 		{
-			"comment and user properties",
-			`{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `","comment":"hello","owner":"me"}}`,
-			map[string]string{"owner": "me"},
-			"hello",
+			name:             "comment and user properties",
+			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `","comment":"hello","owner":"me"}}`,
+			protectionStatus: http.StatusOK,
+			protectionBody:   `{"protected":true}`,
+			wantProps:        map[string]string{"owner": "me"},
+			wantComment:      "hello",
+			wantProtected:    true,
 		},
 		{
-			"only namespace id",
-			`{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `"}}`,
-			map[string]string{},
-			"",
+			name:             "only namespace id",
+			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `"}}`,
+			protectionStatus: http.StatusOK,
+			protectionBody:   `{"protected":true}`,
+			wantProps:        map[string]string{},
+			wantComment:      "",
+			wantProtected:    true,
+		},
+		{
+			name:             "protection read fails",
+			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `"}}`,
+			protectionStatus: http.StatusInternalServerError,
+			protectionBody:   `{"error":{"code":500,"type":"Test","message":"fail"}}`,
+			wantError:        "Cannot read namespace protection",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,6 +175,12 @@ func TestNamespaceReadProperties(t *testing.T) {
 					_, _ = w.Write([]byte(`{"defaults":{},"overrides":{"prefix":"` + warehouse + `"}}`))
 				case "GET /catalog/v1/" + warehouse + "/namespaces/sales":
 					_, _ = w.Write([]byte(tc.properties))
+				case "GET /management/v1/warehouse":
+					_, _ = w.Write([]byte(`{"warehouses":[{"id":"` + warehouse + `","warehouse-id":"` + warehouse + `","project-id":"` + project + `","name":"wh","status":"active","protected":false,` +
+						`"allowed-format-versions":[1,2],"delete-profile":{"type":"hard"},"storage-profile":{"type":"gcs","bucket":"b"}}]}`))
+				case "GET /management/v1/warehouse/" + warehouse + "/namespace/" + namespace + "/protection":
+					w.WriteHeader(tc.protectionStatus)
+					_, _ = w.Write([]byte(tc.protectionBody))
 				default:
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 					w.WriteHeader(http.StatusInternalServerError)
@@ -184,6 +208,15 @@ func TestNamespaceReadProperties(t *testing.T) {
 			}
 			resp := resource.ReadResponse{State: state}
 			r.Read(ctx, resource.ReadRequest{State: state}, &resp)
+			if tc.wantError != "" {
+				if !resp.Diagnostics.HasError() || resp.Diagnostics[0].Summary() != tc.wantError {
+					t.Errorf("diagnostics = %v, want an error %q", resp.Diagnostics, tc.wantError)
+				}
+				if resp.State.Raw.IsNull() {
+					t.Error("state was removed after a protection read error")
+				}
+				return
+			}
 			if resp.Diagnostics.HasError() {
 				t.Fatalf("unexpected error: %v", resp.Diagnostics)
 			}
@@ -196,6 +229,9 @@ func TestNamespaceReadProperties(t *testing.T) {
 			}
 			if got.Comment.ValueString() != tc.wantComment {
 				t.Errorf("Comment = %q, want %q", got.Comment.ValueString(), tc.wantComment)
+			}
+			if got.Protected.ValueBool() != tc.wantProtected {
+				t.Errorf("Protected = %v, want %v", got.Protected, tc.wantProtected)
 			}
 			if got.Properties.IsNull() {
 				t.Fatal("Properties is null, want a non-null map")
@@ -380,5 +416,206 @@ func TestNamespaceRejectsReservedProperties(t *testing.T) {
 				t.Errorf("requests = %d, want 0", requests)
 			}
 		})
+	}
+}
+
+func TestNamespaceDelete(t *testing.T) {
+	const project = "11111111-1111-4111-8111-111111111111"
+	const warehouse = "22222222-2222-4222-8222-222222222222"
+	const namespace = "33333333-3333-4333-8333-333333333333"
+	for _, tc := range []struct {
+		name              string
+		protectionStatus  int
+		protectionBody    string
+		deleteStatus      int
+		deleteBody        string
+		wantDeleteCalls   int
+		wantRemoved       bool
+		wantSummary       string
+		wantDetailContain string
+	}{
+		{
+			name:              "protected",
+			protectionStatus:  http.StatusOK,
+			protectionBody:    `{"protected":true}`,
+			wantDeleteCalls:   0,
+			wantRemoved:       false,
+			wantSummary:       "Namespace is protected",
+			wantDetailContain: "protected = false",
+		},
+		{
+			name:             "unprotected",
+			protectionStatus: http.StatusOK,
+			protectionBody:   `{"protected":false}`,
+			deleteStatus:     http.StatusNoContent,
+			wantDeleteCalls:  1,
+			wantRemoved:      true,
+		},
+		{
+			name:             "protection check fails",
+			protectionStatus: http.StatusInternalServerError,
+			protectionBody:   `{"error":{"code":500,"type":"Test","message":"fail"}}`,
+			wantDeleteCalls:  0,
+			wantRemoved:      false,
+			wantSummary:      "Cannot read namespace protection",
+		},
+		{
+			name:              "drop conflict",
+			protectionStatus:  http.StatusOK,
+			protectionBody:    `{"protected":false}`,
+			deleteStatus:      http.StatusConflict,
+			deleteBody:        `{"error":{"code":409,"type":"ProtectedNamespaceException","message":"Namespace is protected"}}`,
+			wantDeleteCalls:   1,
+			wantRemoved:       false,
+			wantSummary:       "Cannot delete namespace",
+			wantDetailContain: "protected = false",
+		},
+		{
+			name:             "namespace gone",
+			protectionStatus: http.StatusNotFound,
+			protectionBody:   `{"error":{"code":404,"type":"NoSuchNamespaceException","message":"missing"}}`,
+			deleteStatus:     http.StatusNotFound,
+			deleteBody:       `{"error":{"code":404,"type":"NoSuchNamespaceException","message":"missing"}}`,
+			wantDeleteCalls:  1,
+			wantRemoved:      true,
+			wantSummary:      "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deleteCalls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET /catalog/v1/config":
+					_, _ = w.Write([]byte(`{"defaults":{},"overrides":{"prefix":"` + warehouse + `"}}`))
+				case "GET /management/v1/warehouse":
+					_, _ = w.Write([]byte(`{"warehouses":[{"id":"` + warehouse + `","warehouse-id":"` + warehouse + `","project-id":"` + project + `","name":"wh","status":"active","protected":false,` +
+						`"allowed-format-versions":[1,2],"delete-profile":{"type":"hard"},"storage-profile":{"type":"gcs","bucket":"b"}}]}`))
+				case "GET /management/v1/warehouse/" + warehouse + "/namespace/" + namespace + "/protection":
+					w.WriteHeader(tc.protectionStatus)
+					_, _ = w.Write([]byte(tc.protectionBody))
+				case "DELETE /catalog/v1/" + warehouse + "/namespaces/sales":
+					deleteCalls++
+					w.WriteHeader(tc.deleteStatus)
+					if tc.deleteBody != "" {
+						_, _ = w.Write([]byte(tc.deleteBody))
+					}
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}))
+			defer server.Close()
+			ctx := context.Background()
+			client, err := api.NewStaticTokenClient(ctx, server.URL, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := &lakekeeperNamespaceResource{client: client}
+			var schema resource.SchemaResponse
+			r.Schema(ctx, resource.SchemaRequest{}, &schema)
+			state := tfsdk.State{Schema: schema.Schema}
+			if diags := state.Set(ctx, lakekeeperNamespaceResourceModel{
+				ID:            types.StringValue(project + "/wh/sales"),
+				NamespaceID:   types.StringValue(namespace),
+				ProjectID:     types.StringValue(project),
+				WarehouseName: types.StringValue("wh"),
+				Name:          types.StringValue("sales"),
+				ManagedAccess: types.BoolNull(),
+				Properties:    stringMapValue(map[string]string{}),
+				Comment:       types.StringValue(""),
+				Protected:     types.BoolNull(),
+			}); diags.HasError() {
+				t.Fatal(diags)
+			}
+			resp := resource.DeleteResponse{State: state}
+			r.Delete(ctx, resource.DeleteRequest{State: state}, &resp)
+
+			if deleteCalls != tc.wantDeleteCalls {
+				t.Errorf("delete calls = %d, want %d", deleteCalls, tc.wantDeleteCalls)
+			}
+			if removed := resp.State.Raw.IsNull(); removed != tc.wantRemoved {
+				t.Errorf("removed from state = %t, want %t", removed, tc.wantRemoved)
+			}
+			if tc.wantSummary == "" {
+				if resp.Diagnostics.HasError() {
+					t.Errorf("unexpected error: %v", resp.Diagnostics)
+				}
+				return
+			}
+			if !resp.Diagnostics.HasError() || resp.Diagnostics[0].Summary() != tc.wantSummary {
+				t.Fatalf("diagnostics = %v, want an error %q", resp.Diagnostics, tc.wantSummary)
+			}
+			if tc.wantDetailContain != "" && !strings.Contains(resp.Diagnostics[0].Detail(), tc.wantDetailContain) {
+				t.Errorf("diagnostic detail = %q, want it to contain %q", resp.Diagnostics[0].Detail(), tc.wantDetailContain)
+			}
+		})
+	}
+}
+
+func TestNamespaceUpdateProtection(t *testing.T) {
+	const project = "11111111-1111-4111-8111-111111111111"
+	const warehouse = "22222222-2222-4222-8222-222222222222"
+	const namespace = "33333333-3333-4333-8333-333333333333"
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /management/v1/warehouse":
+			_, _ = w.Write([]byte(`{"warehouses":[{"id":"` + warehouse + `","warehouse-id":"` + warehouse + `","project-id":"` + project + `","name":"wh","status":"active","protected":false,` +
+				`"allowed-format-versions":[1,2],"delete-profile":{"type":"hard"},"storage-profile":{"type":"gcs","bucket":"b"}}]}`))
+		case "POST /management/v1/warehouse/" + warehouse + "/namespace/" + namespace + "/protection":
+			raw, _ := io.ReadAll(r.Body)
+			body = string(raw)
+			_, _ = w.Write([]byte(`{"protected":true}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	client, err := api.NewStaticTokenClient(ctx, server.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &lakekeeperNamespaceResource{client: client}
+	var schema resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schema)
+	stateModel := lakekeeperNamespaceResourceModel{
+		ID:            types.StringValue(project + "/wh/sales"),
+		NamespaceID:   types.StringValue(namespace),
+		ProjectID:     types.StringValue(project),
+		WarehouseName: types.StringValue("wh"),
+		Name:          types.StringValue("sales"),
+		ManagedAccess: types.BoolNull(),
+		Properties:    stringMapValue(map[string]string{}),
+		Comment:       types.StringValue(""),
+		Protected:     types.BoolValue(false),
+	}
+	planModel := stateModel
+	planModel.Protected = types.BoolValue(true)
+	state := tfsdk.State{Schema: schema.Schema}
+	if diags := state.Set(ctx, stateModel); diags.HasError() {
+		t.Fatal(diags)
+	}
+	plan := tfsdk.Plan{Schema: schema.Schema}
+	if diags := plan.Set(ctx, planModel); diags.HasError() {
+		t.Fatal(diags)
+	}
+	resp := resource.UpdateResponse{State: state}
+	r.Update(ctx, resource.UpdateRequest{Plan: plan, State: state}, &resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected error: %v", resp.Diagnostics)
+	}
+	if strings.TrimSpace(body) != `{"protected":true}` {
+		t.Errorf("request body = %s, want {\"protected\":true}", body)
+	}
+	var got lakekeeperNamespaceResourceModel
+	if diags := resp.State.Get(ctx, &got); diags.HasError() {
+		t.Fatal(diags)
+	}
+	if !got.Protected.ValueBool() {
+		t.Errorf("Protected = %v, want true", got.Protected)
 	}
 }
