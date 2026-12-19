@@ -3,12 +3,12 @@
 page_title: "lakekeeper_namespace Data Source - terraform-provider-lakekeeper"
 subcategory: ""
 description: |-
-  Read an existing namespace by its project, warehouse UUID and dotted path. Verifies the warehouse belongs to the project. Requires OpenFGA to read managed access. No resources or permissions are changed.
+  Read an existing namespace by its project, warehouse UUID and dotted path. Returns its user properties, comment and protection flag. Verifies the warehouse belongs to the project. Requires OpenFGA to read managed access. No resources or permissions are changed.
 ---
 
 # lakekeeper_namespace (Data Source)
 
-Read an existing namespace by its project, warehouse UUID and dotted path. Verifies the warehouse belongs to the project. Requires OpenFGA to read managed access. No resources or permissions are changed.
+Read an existing namespace by its project, warehouse UUID and dotted path. Returns its user properties, comment and protection flag. Verifies the warehouse belongs to the project. Requires OpenFGA to read managed access. No resources or permissions are changed.
 
 ## Example Usage
 
@@ -31,6 +31,9 @@ data "lakekeeper_namespace" "gold" {
 
 ### Read-Only
 
+- `comment` (String) The namespace comment, or an empty string when it has none.
 - `id` (String) Composite project/warehouse/namespace UUID identity.
 - `managed_access` (Boolean) Whether managed access is enabled directly on this namespace.
 - `namespace_id` (String) Namespace UUID for permission assignments.
+- `properties` (Map of String) User properties stored on the namespace, excluding `namespace_id` and `comment`.
+- `protected` (Boolean) Whether the namespace is protected from deletion.

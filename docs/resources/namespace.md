@@ -20,6 +20,11 @@ resource "lakekeeper_namespace" "example" {
   project_id     = "891d18c8-1da4-471e-89f1-6e43eb4dcb38"
   warehouse_name = "warehouse_example"
   name           = "namespace_name"
+  protected      = false
+  comment        = "Managed by Terraform"
+  properties = {
+    owner = "data-platform"
+  }
 }
 ```
 
@@ -34,7 +39,10 @@ resource "lakekeeper_namespace" "example" {
 
 ### Optional
 
+- `comment` (String) A comment for the namespace, stored in the `comment` property. Omitting it keeps the server's value; set it to an empty string to clear it.
 - `managed_access` (Boolean) Centralize grants on descendants. Requires OpenFGA when set. Leaving this unset avoids the managed-access endpoint. Removing the setting preserves its remote value.
+- `properties` (Map of String) Arbitrary string properties stored on the namespace. The keys `namespace_id` and `comment` are reserved and cannot be set here; use the `comment` attribute for the comment. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.
+- `protected` (Boolean) Whether the namespace is protected from deletion. While it is `true`, destroying the namespace fails: set it to `false` and apply first. Default is `false`.
 
 ### Read-Only
 

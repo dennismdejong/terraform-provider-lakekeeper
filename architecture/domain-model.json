@@ -204,13 +204,25 @@
         {
           "name": "warehouse_name",
           "type": "string"
+        },
+        {
+          "name": "protected",
+          "type": "boolean"
+        },
+        {
+          "name": "properties",
+          "type": "map<string,string>"
+        },
+        {
+          "name": "comment",
+          "type": "string"
         }
       ],
       "sources": [
         {
           "path": "internal/provider/resource_namespace.go",
-          "line": 57,
-          "end_line": 96,
+          "line": 62,
+          "end_line": 127,
           "label": "namespace schema"
         }
       ]
