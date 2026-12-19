@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math/rand"
 	"regexp"
 	"strings"
@@ -234,6 +235,250 @@ func TestAccLakekeeperNamespace_missingWarehouse(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestAccLakekeeperNamespace_properties(t *testing.T) {
+	project := testutil.CreateProject(t)
+	warehouse := testutil.CreateWarehouse(t, project.ID, fmt.Sprintf("key-prefix-%d", rand.Int()))
+	rName := acctest.RandString(8)
+
+	config := func(attributes string) string {
+		return fmt.Sprintf(`
+		resource "lakekeeper_namespace" "this" {
+			project_id = "%s"
+			warehouse_name = "%s"
+			name = "%s"
+			%s
+		}
+		`, project.ID, warehouse.Name, rName, attributes)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperNamespaceDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config(`
+					comment = "created by test"
+					properties = {
+						owner = "data"
+						tier  = "gold"
+					}
+				`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.%", "2"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.owner", "data"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.tier", "gold"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "comment", "created by test"),
+					testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{
+						"owner":   "data",
+						"tier":    "gold",
+						"comment": "created by test",
+					}),
+				),
+			},
+			{
+				ResourceName:      "lakekeeper_namespace.this",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: config(`
+					comment = ""
+					properties = {
+						owner = "analytics"
+					}
+				`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.%", "1"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.owner", "analytics"),
+					resource.TestCheckNoResourceAttr("lakekeeper_namespace.this", "properties.tier"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "comment", ""),
+					testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{
+						"owner": "analytics",
+					}),
+				),
+			},
+			{
+				ResourceName:      "lakekeeper_namespace.this",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// Omitting properties and comment preserves the server's values.
+				Config: config(""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.%", "1"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.owner", "analytics"),
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "comment", ""),
+				),
+			},
+			{
+				// An empty map removes every user property from the server.
+				Config: config("properties = {}"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.%", "0"),
+					testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{}),
+				),
+			},
+			{
+				ResourceName:      "lakekeeper_namespace.this",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperNamespace_protection(t *testing.T) {
+	project := testutil.CreateProject(t)
+	warehouse := testutil.CreateWarehouse(t, project.ID, fmt.Sprintf("key-prefix-%d", rand.Int()))
+	rName := acctest.RandString(8)
+
+	config := func(protected bool) string {
+		return fmt.Sprintf(`
+		resource "lakekeeper_namespace" "this" {
+			project_id = "%s"
+			warehouse_name = "%s"
+			name = "%s"
+			protected = %t
+		}
+		`, project.ID, warehouse.Name, rName, protected)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperNamespaceDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config(true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "protected", "true"),
+					testAccCheckNamespaceProtection("lakekeeper_namespace.this", warehouse.ID, true),
+				),
+			},
+			{
+				ResourceName:      "lakekeeper_namespace.this",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: config(false),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "protected", "false"),
+					testAccCheckNamespaceProtection("lakekeeper_namespace.this", warehouse.ID, false),
+				),
+			},
+			{
+				ResourceName:      "lakekeeper_namespace.this",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// Protect the namespace outside Terraform: the refresh must
+				// detect the drift and plan an update back to false.
+				PreConfig: func() {
+					ctx := context.Background()
+					ns, err := testutil.TestLakekeeperClient.LoadNamespace(ctx, project.ID, warehouse.ID, []string{rName})
+					if err != nil {
+						t.Fatalf("could not read namespace: %v", err)
+					}
+					if _, err := testutil.TestLakekeeperClient.SetNamespaceProtection(ctx, warehouse.ID, ns.Properties[namespacePropertyNamespaceID], true); err != nil {
+						t.Fatalf("could not protect namespace outside Terraform: %v", err)
+					}
+				},
+				Config: config(false),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_namespace.this", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "protected", "false"),
+					testAccCheckNamespaceProtection("lakekeeper_namespace.this", warehouse.ID, false),
+				),
+			},
+		},
+	})
+}
+
+func TestAccLakekeeperNamespace_protectedDeleteFails(t *testing.T) {
+	project := testutil.CreateProject(t)
+	warehouse := testutil.CreateWarehouse(t, project.ID, fmt.Sprintf("key-prefix-%d", rand.Int()))
+	rName := acctest.RandString(8)
+
+	config := func(protected bool) string {
+		return fmt.Sprintf(`
+		resource "lakekeeper_namespace" "this" {
+			project_id = "%s"
+			warehouse_name = "%s"
+			name = "%s"
+			protected = %t
+		}
+		`, project.ID, warehouse.Name, rName, protected)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperNamespaceDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config(true),
+				Check:  resource.TestCheckResourceAttr("lakekeeper_namespace.this", "protected", "true"),
+			},
+			{
+				Config:      config(true),
+				Destroy:     true,
+				ExpectError: regexp.MustCompile(`(?s)Namespace is protected.*protected = false`),
+			},
+			{
+				Config: config(false),
+				Check:  resource.TestCheckResourceAttr("lakekeeper_namespace.this", "protected", "false"),
+			},
+		},
+	})
+}
+
+func testAccCheckNamespaceProperties(resourceName string, want map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceName]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", resourceName)
+		}
+		attrs := rs.Primary.Attributes
+		ctx := context.Background()
+		cat, err := testutil.TestLakekeeperClient.Catalog(ctx, attrs["project_id"], attrs["warehouse_name"])
+		if err != nil {
+			return fmt.Errorf("could not create the Iceberg Catalog client: %w", err)
+		}
+		props, err := cat.LoadNamespaceProperties(ctx, catalog.ToIdentifier(attrs["name"]))
+		if err != nil {
+			return fmt.Errorf("could not load namespace properties: %w", err)
+		}
+		delete(props, namespacePropertyNamespaceID)
+		if !maps.Equal(props, want) {
+			return fmt.Errorf("namespace properties = %v, want %v", props, want)
+		}
+		return nil
+	}
+}
+
+func testAccCheckNamespaceProtection(resourceName, warehouseID string, want bool) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[resourceName]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", resourceName)
+		}
+		namespaceID := rs.Primary.Attributes["namespace_id"]
+		protected, err := testutil.TestLakekeeperClient.GetNamespaceProtection(context.Background(), warehouseID, namespaceID)
+		if err != nil {
+			return fmt.Errorf("could not get namespace protection: %w", err)
+		}
+		if protected != want {
+			return fmt.Errorf("namespace %s protection = %t, want %t", namespaceID, protected, want)
+		}
+		return nil
+	}
 }
 
 // testAccDropNamespace drops a namespace through the Iceberg REST catalog,
