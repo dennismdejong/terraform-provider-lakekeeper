@@ -205,6 +205,98 @@ func TestProviderConfigRejectsProviderBlockAuthMethodConflicts(t *testing.T) {
 	}
 }
 
+func TestProviderConfigIgnoresEmptyProviderBlockAuthMethodValues(t *testing.T) {
+	tests := []struct {
+		name  string
+		model func() LakekeeperProviderModel
+	}{
+		{
+			name: "empty token with oidc method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodOIDC)
+				model.Token = types.StringValue("")
+				return model
+			},
+		},
+		{
+			name: "empty token with kubernetes method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodKubernetes)
+				model.Token = types.StringValue("")
+				return model
+			},
+		},
+		{
+			name: "empty kubernetes path with oidc method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodOIDC)
+				model.K8sServiceAccountTokenPath = types.StringValue("")
+				return model
+			},
+		},
+		{
+			name: "empty kubernetes path with token method",
+			model: func() LakekeeperProviderModel {
+				model := emptyProviderModel()
+				model.AuthMethod = types.StringValue(api.AuthMethodToken)
+				model.Token = types.StringValue("token")
+				model.K8sServiceAccountTokenPath = types.StringValue("")
+				return model
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearProviderEnv(t)
+			_, diags := providerConfig(context.Background(), tt.model())
+			if diags.HasError() {
+				t.Fatalf("providerConfig() diagnostics = %v, want none", diags)
+			}
+		})
+	}
+}
+
+func TestProviderConfigEmptyProviderBlockValuesDoNotOverrideEnv(t *testing.T) {
+	t.Run("empty token keeps env token", func(t *testing.T) {
+		clearProviderEnv(t)
+		t.Setenv("LAKEKEEPER_AUTH_METHOD", api.AuthMethodToken)
+		t.Setenv("LAKEKEEPER_TOKEN", "env-token")
+
+		model := emptyProviderModel()
+		model.AuthMethod = types.StringValue(api.AuthMethodToken)
+		model.Token = types.StringValue("")
+
+		cfg, diags := providerConfig(context.Background(), model)
+		if diags.HasError() {
+			t.Fatalf("providerConfig() diagnostics = %v, want none", diags)
+		}
+		if cfg.Token != "env-token" {
+			t.Errorf("Token = %q, want env-token", cfg.Token)
+		}
+	})
+
+	t.Run("empty kubernetes path keeps env path", func(t *testing.T) {
+		clearProviderEnv(t)
+		t.Setenv("LAKEKEEPER_AUTH_METHOD", api.AuthMethodKubernetes)
+		t.Setenv("LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH", "/env/token")
+
+		model := emptyProviderModel()
+		model.AuthMethod = types.StringValue(api.AuthMethodKubernetes)
+		model.K8sServiceAccountTokenPath = types.StringValue("")
+
+		cfg, diags := providerConfig(context.Background(), model)
+		if diags.HasError() {
+			t.Fatalf("providerConfig() diagnostics = %v, want none", diags)
+		}
+		if cfg.K8sServiceAccountTokenPath != "/env/token" {
+			t.Errorf("K8sServiceAccountTokenPath = %q, want /env/token", cfg.K8sServiceAccountTokenPath)
+		}
+	})
+}
+
 func TestProviderSchemaAuthMethodValidator(t *testing.T) {
 	resp := &provider.SchemaResponse{}
 	(&LakekeeperProvider{}).Schema(context.Background(), provider.SchemaRequest{}, resp)

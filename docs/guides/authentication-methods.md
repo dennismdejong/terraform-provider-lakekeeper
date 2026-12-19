@@ -15,7 +15,7 @@ The provider supports three authentication methods, selected with `auth_method`:
 * `token`: a static bearer token.
 * `kubernetes`: the service account token of the pod running Terraform.
 
-Existing configurations that only set `auth_url`, `client_id` and `client_secret` keep using `oidc`. `token` and `k8s_service_account_token_path` set in the provider block are rejected when they do not match the selected method. Values from `LAKEKEEPER_TOKEN` and `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` that do not match `auth_method` are ignored, so an environment shared with an older configuration keeps working. The OIDC settings (`auth_url`, `client_id`, `client_secret`, `scopes`) are only used when `auth_method` is `oidc`.
+Existing configurations that only set `auth_url`, `client_id` and `client_secret` keep using `oidc`. `token` and `k8s_service_account_token_path` set to a non-empty value in the provider block are rejected when they do not match the selected method. Values from `LAKEKEEPER_TOKEN` and `LAKEKEEPER_K8S_SERVICE_ACCOUNT_TOKEN_PATH` that do not match `auth_method` are ignored, so an environment shared with an older configuration keeps working. The OIDC settings (`auth_url`, `client_id`, `client_secret`, `scopes`) are only used when `auth_method` is `oidc`.
 
 ## OIDC client credentials
 
