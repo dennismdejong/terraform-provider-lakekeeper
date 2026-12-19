@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
+	"unicode"
 
 	managementv1 "github.com/lakekeeper/go-lakekeeper/pkg/apis/management/v1"
 	lakekeeper "github.com/lakekeeper/go-lakekeeper/pkg/client"
@@ -302,6 +305,303 @@ func (c *Client) ListRoles(ctx context.Context, projectID string, nextPageToken 
 		token = &t
 	}
 	return &RoleListResult{Roles: roles, NextPageToken: token}, nil
+}
+
+// ---------------------------------------------------------------------------
+// Role membership
+
+// RoleMember is a direct member of a role: a user or another role. Type is
+// RoleMemberTypeUser or RoleMemberTypeRole. Users may carry Name, Email and
+// UserType and never Ident; roles carry Name and Ident and never Email or
+// UserType.
+type RoleMember struct {
+	Type     string
+	ID       string
+	Name     *string
+	Email    *string
+	UserType *string
+	Ident    *string
+}
+
+// RoleMemberRef identifies the member a request adds or removes. Type is
+// RoleMemberTypeUser or RoleMemberTypeRole.
+type RoleMemberRef struct {
+	Type string
+	ID   string
+}
+
+// RoleMemberListOptions filters and paginates a role member listing. Type is
+// an optional member kind filter (RoleMemberTypeUser or RoleMemberTypeRole).
+type RoleMemberListOptions struct {
+	Type      *string
+	PageToken *string
+}
+
+// RoleMemberListResult holds one page of a role's members and an optional
+// continuation token.
+type RoleMemberListResult struct {
+	Members       []RoleMember
+	NextPageToken *string
+}
+
+// RoleMembership is a role summary returned by a role's member-of listing.
+type RoleMembership struct {
+	ID    string
+	Ident string
+	Name  string
+}
+
+// RoleMembershipListOptions paginates a role member-of listing.
+type RoleMembershipListOptions struct {
+	PageToken *string
+}
+
+// RoleMembershipListResult holds one page of the roles a role is a member of
+// and an optional continuation token.
+type RoleMembershipListResult struct {
+	Roles         []RoleMembership
+	NextPageToken *string
+}
+
+const roleMemberSubjectMaxBytes = 127
+
+var roleMemberUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// validateRoleMemberInput applies Lakekeeper's member input rules: the type
+// must be user or role; a role ID must be a UUID; a user ID must be
+// <idp>~<subject>, split at the first '~', with non-empty sides, at most 127
+// bytes in the subject and no control characters.
+func validateRoleMemberInput(memberType, memberID string) error {
+	switch memberType {
+	case RoleMemberTypeUser:
+		idp, subject, found := strings.Cut(memberID, "~")
+		if !found || idp == "" || subject == "" {
+			return fmt.Errorf("user member id %q must be in the form <idp>~<subject>", memberID)
+		}
+		if len(subject) > roleMemberSubjectMaxBytes {
+			return fmt.Errorf("user member id %q must have at most %d bytes after '~'", memberID, roleMemberSubjectMaxBytes)
+		}
+		if strings.ContainsFunc(memberID, unicode.IsControl) {
+			return fmt.Errorf("user member id %q must not contain control characters", memberID)
+		}
+		return nil
+	case RoleMemberTypeRole:
+		if !roleMemberUUID.MatchString(memberID) {
+			return fmt.Errorf("role member id %q must be a UUID", memberID)
+		}
+		return nil
+	default:
+		return fmt.Errorf("member type %q must be %q or %q", memberType, RoleMemberTypeUser, RoleMemberTypeRole)
+	}
+}
+
+// roleMembersFromSDK converts SDK role member unions. A nil input means the
+// response had no members list, which is an error: an empty list must not be
+// mistaken for "no members". So is a member that is neither user nor role.
+func roleMembersFromSDK(members []managementv1.RoleMember) ([]RoleMember, error) {
+	if members == nil {
+		return nil, &Error{err: fmt.Errorf("role members response has no members list")}
+	}
+	out := make([]RoleMember, len(members))
+	for i, m := range members {
+		switch {
+		case m.RoleMemberUser != nil && m.RoleMemberRole == nil:
+			u := m.RoleMemberUser
+			out[i] = RoleMember{
+				Type:     RoleMemberTypeUser,
+				ID:       u.Id,
+				Name:     u.Name.Get(),
+				Email:    u.Email.Get(),
+				UserType: nullableUserTypeString(u.UserType.Get()),
+			}
+		case m.RoleMemberRole != nil && m.RoleMemberUser == nil:
+			r := m.RoleMemberRole
+			out[i] = RoleMember{
+				Type:  RoleMemberTypeRole,
+				ID:    r.Id,
+				Name:  new(r.Name),
+				Ident: new(r.Ident),
+			}
+		default:
+			return nil, &Error{err: fmt.Errorf("role members response has a member without exactly one user or role")}
+		}
+	}
+	return out, nil
+}
+
+func nullableUserTypeString(t *managementv1.UserType) *string {
+	if t == nil {
+		return nil
+	}
+	s := string(*t)
+	return &s
+}
+
+// roleMembershipsFromSDK converts the role summaries of a member-of response.
+// A nil input means the response had no roles list, which is an error: an
+// empty list must not be mistaken for "no parent roles".
+func roleMembershipsFromSDK(roles []managementv1.RoleMembership) ([]RoleMembership, error) {
+	if roles == nil {
+		return nil, &Error{err: fmt.Errorf("role member-of response has no roles list")}
+	}
+	out := make([]RoleMembership, len(roles))
+	for i, r := range roles {
+		out[i] = RoleMembership{ID: r.Id, Ident: r.Ident, Name: r.Name}
+	}
+	return out, nil
+}
+
+// nonEmptyToken maps an unset or empty next-page token to nil, which ends a
+// listing.
+func nonEmptyToken(token *string) *string {
+	if token == nil || *token == "" {
+		return nil
+	}
+	return new(*token)
+}
+
+// ListRoleMembers returns one page of the direct members (users and roles) of
+// a role in a project.
+func (c *Client) ListRoleMembers(ctx context.Context, projectID, roleID string, opts RoleMemberListOptions) (*RoleMemberListResult, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("list role members: project id is empty")
+	}
+	req := c.sdk.RoleAPI.ListRoleMembers(ctx, roleID).XProjectId(projectID)
+	if opts.Type != nil {
+		req = req.Type_(managementv1.RoleMemberType(*opts.Type))
+	}
+	if opts.PageToken != nil && *opts.PageToken != "" {
+		req = req.PageToken(*opts.PageToken)
+	}
+	page, resp, err := req.Execute()
+	if err := wrapGenErr("list role members", resp, err); err != nil {
+		return nil, err
+	}
+	members, err := roleMembersFromSDK(page.GetMembers())
+	if err != nil {
+		return nil, err
+	}
+	var next *string
+	if token, ok := page.GetNextPageTokenOk(); ok {
+		next = nonEmptyToken(token)
+	}
+	return &RoleMemberListResult{Members: members, NextPageToken: next}, nil
+}
+
+// ListRoleTransitiveMembers returns one page of the transitive members of a
+// role in a project.
+func (c *Client) ListRoleTransitiveMembers(ctx context.Context, projectID, roleID string, opts RoleMemberListOptions) (*RoleMemberListResult, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("list transitive role members: project id is empty")
+	}
+	req := c.sdk.RoleAPI.ListRoleTransitiveMembers(ctx, roleID).XProjectId(projectID)
+	if opts.Type != nil {
+		req = req.Type_(managementv1.RoleMemberType(*opts.Type))
+	}
+	if opts.PageToken != nil && *opts.PageToken != "" {
+		req = req.PageToken(*opts.PageToken)
+	}
+	page, resp, err := req.Execute()
+	if err := wrapGenErr("list transitive role members", resp, err); err != nil {
+		return nil, err
+	}
+	members, err := roleMembersFromSDK(page.GetMembers())
+	if err != nil {
+		return nil, err
+	}
+	var next *string
+	if token, ok := page.GetNextPageTokenOk(); ok {
+		next = nonEmptyToken(token)
+	}
+	return &RoleMemberListResult{Members: members, NextPageToken: next}, nil
+}
+
+// AddRoleMember adds one user or role as a direct member of a role in a
+// project.
+func (c *Client) AddRoleMember(ctx context.Context, projectID, roleID string, member RoleMemberRef) error {
+	if projectID == "" {
+		return fmt.Errorf("add role member: project id is empty")
+	}
+	if err := validateRoleMemberInput(member.Type, member.ID); err != nil {
+		return fmt.Errorf("add role member: %w", err)
+	}
+	var ref managementv1.RoleMemberRef
+	switch member.Type {
+	case RoleMemberTypeUser:
+		ref = managementv1.RoleMemberRefUserAsRoleMemberRef(managementv1.NewRoleMemberRefUser(member.ID, member.Type))
+	case RoleMemberTypeRole:
+		ref = managementv1.RoleMemberRefRoleAsRoleMemberRef(managementv1.NewRoleMemberRefRole(member.ID, member.Type))
+	}
+	body := managementv1.AddRoleMembersRequest{Members: []managementv1.RoleMemberRef{ref}}
+	_, resp, err := c.sdk.RoleAPI.AddRoleMembers(ctx, roleID).
+		XProjectId(projectID).
+		AddRoleMembersRequest(body).
+		Execute()
+	return wrapGenErr("add role member", resp, err)
+}
+
+// RemoveRoleMember removes one user or role member from a role in a project.
+func (c *Client) RemoveRoleMember(ctx context.Context, projectID, roleID, memberType, memberID string) error {
+	if projectID == "" {
+		return fmt.Errorf("remove role member: project id is empty")
+	}
+	if err := validateRoleMemberInput(memberType, memberID); err != nil {
+		return fmt.Errorf("remove role member: %w", err)
+	}
+	resp, err := c.sdk.RoleAPI.RemoveRoleMember(ctx, roleID, managementv1.RoleMemberType(memberType), memberID).
+		XProjectId(projectID).
+		Execute()
+	return wrapGenErr("remove role member", resp, err)
+}
+
+// ListRoleMemberOf returns one page of the roles a role is a direct member of
+// in a project.
+func (c *Client) ListRoleMemberOf(ctx context.Context, projectID, roleID string, opts RoleMembershipListOptions) (*RoleMembershipListResult, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("list role member-of: project id is empty")
+	}
+	req := c.sdk.RoleAPI.ListRoleMemberOf(ctx, roleID).XProjectId(projectID)
+	if opts.PageToken != nil && *opts.PageToken != "" {
+		req = req.PageToken(*opts.PageToken)
+	}
+	page, resp, err := req.Execute()
+	if err := wrapGenErr("list role member-of", resp, err); err != nil {
+		return nil, err
+	}
+	roles, err := roleMembershipsFromSDK(page.GetRoles())
+	if err != nil {
+		return nil, err
+	}
+	var next *string
+	if token, ok := page.GetNextPageTokenOk(); ok {
+		next = nonEmptyToken(token)
+	}
+	return &RoleMembershipListResult{Roles: roles, NextPageToken: next}, nil
+}
+
+// ListRoleTransitiveMemberOf returns one page of the roles a role is
+// transitively a member of in a project.
+func (c *Client) ListRoleTransitiveMemberOf(ctx context.Context, projectID, roleID string, opts RoleMembershipListOptions) (*RoleMembershipListResult, error) {
+	if projectID == "" {
+		return nil, fmt.Errorf("list transitive role member-of: project id is empty")
+	}
+	req := c.sdk.RoleAPI.ListRoleTransitiveMemberOf(ctx, roleID).XProjectId(projectID)
+	if opts.PageToken != nil && *opts.PageToken != "" {
+		req = req.PageToken(*opts.PageToken)
+	}
+	page, resp, err := req.Execute()
+	if err := wrapGenErr("list transitive role member-of", resp, err); err != nil {
+		return nil, err
+	}
+	roles, err := roleMembershipsFromSDK(page.GetRoles())
+	if err != nil {
+		return nil, err
+	}
+	var next *string
+	if token, ok := page.GetNextPageTokenOk(); ok {
+		next = nonEmptyToken(token)
+	}
+	return &RoleMembershipListResult{Roles: roles, NextPageToken: next}, nil
 }
 
 // ---------------------------------------------------------------------------

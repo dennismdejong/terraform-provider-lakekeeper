@@ -71,6 +71,33 @@
   {"search":"role"}
 < []*api.Role [{"ID":"r1","ProjectID":"p1","Name":"role","Description":"desc","CreatedAt":"2025-01-02T03:04:05.123456Z","UpdatedAt":"2025-02-03T04:05:06Z","Ident":"role","ProviderID":"lakekeeper","SourceID":"r1"}]
 
+## ListRoleMembers
+> GET /management/v1/role/r1/members?type=user [x-project-id: p1]
+< *api.RoleMemberListResult {"Members":[{"Type":"user","ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","Ident":null},{"Type":"role","ID":"r2","Name":"member","Email":null,"UserType":null,"Ident":"lakekeeper~r2"}],"NextPageToken":"next"}
+
+## ListRoleMembers with token
+> GET /management/v1/role/r1/members?pageToken=next&type=user [x-project-id: p1]
+< *api.RoleMemberListResult {"Members":[{"Type":"user","ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","Ident":null},{"Type":"role","ID":"r2","Name":"member","Email":null,"UserType":null,"Ident":"lakekeeper~r2"}],"NextPageToken":"next"}
+
+## ListRoleTransitiveMembers
+> GET /management/v1/role/r1/members/transitive?pageToken=next&type=role [x-project-id: p1]
+< *api.RoleMemberListResult {"Members":[{"Type":"user","ID":"oidc~a/b","Name":"user","Email":"u@example.com","UserType":"human","Ident":null},{"Type":"role","ID":"r2","Name":"member","Email":null,"UserType":null,"Ident":"lakekeeper~r2"}],"NextPageToken":"next"}
+
+## AddRoleMember
+> POST /management/v1/role/r1/members [x-project-id: p1]
+  {"members":[{"id":"oidc~a/b","type":"user"}]}
+
+## RemoveRoleMember
+> DELETE /management/v1/role/r1/members/user/oidc~a%2Fb [x-project-id: p1]
+
+## ListRoleMemberOf with token
+> GET /management/v1/role/r1/member-of?pageToken=next [x-project-id: p1]
+< *api.RoleMembershipListResult {"Roles":[{"ID":"r0","Ident":"lakekeeper~r0","Name":"parent"}],"NextPageToken":"next"}
+
+## ListRoleTransitiveMemberOf with token
+> GET /management/v1/role/r1/member-of/transitive?pageToken=next [x-project-id: p1]
+< *api.RoleMembershipListResult {"Roles":[{"ID":"r0","Ident":"lakekeeper~r0","Name":"parent"}],"NextPageToken":"next"}
+
 ## ProvisionUser
 > POST /management/v1/user
   {"email":"u@example.com","id":"oidc~a/b","name":"user","update-if-exists":true,"user-type":"human"}

@@ -320,6 +320,7 @@ func TestRoleExists(t *testing.T) {
 type recordedRequest struct {
 	Method string
 	Path   string
+	Query  string
 	Header http.Header
 	Body   map[string]any
 }
@@ -340,6 +341,7 @@ func recordingServer(t *testing.T, status int, body string) (*Client, func() []r
 		requests = append(requests, recordedRequest{
 			Method: r.Method,
 			Path:   r.URL.EscapedPath(),
+			Query:  r.URL.RawQuery,
 			Header: r.Header.Clone(),
 			Body:   decoded,
 		})
@@ -697,5 +699,489 @@ func TestGetUserRolesTransitiveUnsupported(t *testing.T) {
 	}
 	if !IsNotImplemented(err) || IsNotFound(err) {
 		t.Errorf("IsNotImplemented(%v) or IsNotFound(%v) wrong", err, err)
+	}
+}
+
+func TestRoleMembershipRequestsAndHeaders(t *testing.T) {
+	const projectID = "11111111-1111-4111-8111-111111111111"
+	const roleMemberID = "22222222-2222-4222-8222-222222222222"
+
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		method string
+		path   string
+		query  string
+		call   func(context.Context, *Client) error
+	}{
+		{
+			name: "ListRoleMembers", status: http.StatusOK, body: membersJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/members", query: "type=user",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMembers(ctx, projectID, "r1", RoleMemberListOptions{Type: new(RoleMemberTypeUser)})
+				return err
+			},
+		},
+		{
+			name: "ListRoleMembers with token", status: http.StatusOK, body: membersJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/members", query: "pageToken=next&type=user",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMembers(ctx, projectID, "r1", RoleMemberListOptions{Type: new(RoleMemberTypeUser), PageToken: new("next")})
+				return err
+			},
+		},
+		{
+			name: "ListRoleTransitiveMembers", status: http.StatusOK, body: membersJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/members/transitive", query: "pageToken=next&type=role",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleTransitiveMembers(ctx, projectID, "r1", RoleMemberListOptions{Type: new(RoleMemberTypeRole), PageToken: new("next")})
+				return err
+			},
+		},
+		{
+			name: "AddRoleMember", status: http.StatusOK, body: `{"members":[{"type":"user","id":"oidc~a/b"}]}`,
+			method: http.MethodPost, path: "/management/v1/role/r1/members",
+			call: func(ctx context.Context, c *Client) error {
+				return c.AddRoleMember(ctx, projectID, "r1", RoleMemberRef{Type: RoleMemberTypeUser, ID: "oidc~a/b"})
+			},
+		},
+		{
+			name: "AddRoleMember role", status: http.StatusOK, body: `{"members":[{"type":"role","id":"` + roleMemberID + `"}]}`,
+			method: http.MethodPost, path: "/management/v1/role/r1/members",
+			call: func(ctx context.Context, c *Client) error {
+				return c.AddRoleMember(ctx, projectID, "r1", RoleMemberRef{Type: RoleMemberTypeRole, ID: roleMemberID})
+			},
+		},
+		{
+			name: "RemoveRoleMember", status: http.StatusNoContent, body: "",
+			method: http.MethodDelete, path: "/management/v1/role/r1/members/user/oidc~a%2Fb",
+			call: func(ctx context.Context, c *Client) error {
+				return c.RemoveRoleMember(ctx, projectID, "r1", RoleMemberTypeUser, "oidc~a/b")
+			},
+		},
+		{
+			name: "ListRoleMemberOf", status: http.StatusOK, body: membershipsJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/member-of",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMemberOf(ctx, projectID, "r1", RoleMembershipListOptions{})
+				return err
+			},
+		},
+		{
+			name: "ListRoleMemberOf with token", status: http.StatusOK, body: membershipsJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/member-of", query: "pageToken=next",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMemberOf(ctx, projectID, "r1", RoleMembershipListOptions{PageToken: new("next")})
+				return err
+			},
+		},
+		{
+			name: "ListRoleTransitiveMemberOf with token", status: http.StatusOK, body: membershipsJSON,
+			method: http.MethodGet, path: "/management/v1/role/r1/member-of/transitive", query: "pageToken=next",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleTransitiveMemberOf(ctx, projectID, "r1", RoleMembershipListOptions{PageToken: new("next")})
+				return err
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, requests := recordingServer(t, tc.status, tc.body)
+			if err := tc.call(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			reqs := requests()
+			if len(reqs) != 1 {
+				t.Fatalf("got %d requests, want 1", len(reqs))
+			}
+			r := reqs[0]
+			if r.Method != tc.method || r.Path != tc.path || r.Query != tc.query {
+				t.Errorf("request = %s %s (query %q), want %s %s (query %q)", r.Method, r.Path, r.Query, tc.method, tc.path, tc.query)
+			}
+			if got := r.Header.Get("x-project-id"); got != projectID {
+				t.Errorf("x-project-id = %q, want %q", got, projectID)
+			}
+		})
+	}
+
+	t.Run("empty project id rejected", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, membersJSON)
+		ctx := t.Context()
+		calls := map[string]func() error{
+			"ListRoleMembers": func() error {
+				_, err := c.ListRoleMembers(ctx, "", "r1", RoleMemberListOptions{})
+				return err
+			},
+			"ListRoleTransitiveMembers": func() error {
+				_, err := c.ListRoleTransitiveMembers(ctx, "", "r1", RoleMemberListOptions{})
+				return err
+			},
+			"AddRoleMember": func() error {
+				return c.AddRoleMember(ctx, "", "r1", RoleMemberRef{Type: RoleMemberTypeUser, ID: "oidc~a"})
+			},
+			"RemoveRoleMember": func() error {
+				return c.RemoveRoleMember(ctx, "", "r1", RoleMemberTypeUser, "oidc~a")
+			},
+			"ListRoleMemberOf": func() error {
+				_, err := c.ListRoleMemberOf(ctx, "", "r1", RoleMembershipListOptions{})
+				return err
+			},
+			"ListRoleTransitiveMemberOf": func() error {
+				_, err := c.ListRoleTransitiveMemberOf(ctx, "", "r1", RoleMembershipListOptions{})
+				return err
+			},
+		}
+		for name, call := range calls {
+			err := call()
+			if err == nil {
+				t.Errorf("%s accepted an empty project id", name)
+				continue
+			}
+			if _, ok := errors.AsType[*Error](err); ok {
+				t.Errorf("%s request-side error is an *Error: %v", name, err)
+			}
+		}
+		if n := len(requests()); n != 0 {
+			t.Errorf("sent %d requests, want 0", n)
+		}
+	})
+}
+
+func TestRoleMemberListsMapNullableFieldsAndTokens(t *testing.T) {
+	const projectID = "11111111-1111-4111-8111-111111111111"
+
+	t.Run("user with only id has nil optional fields", func(t *testing.T) {
+		c := cannedServer(t, http.StatusOK, `{"members":[{"type":"user","id":"oidc~a/b"}],"next-page-token":""}`)
+		got, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &RoleMemberListResult{Members: []RoleMember{{Type: RoleMemberTypeUser, ID: "oidc~a/b"}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListRoleMembers = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("user optional fields mapped", func(t *testing.T) {
+		c := cannedServer(t, http.StatusOK, `{"members":[{"type":"user","id":"oidc~u","name":"User","email":"u@example.com","user-type":"application"}]}`)
+		got, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &RoleMemberListResult{Members: []RoleMember{{
+			Type: RoleMemberTypeUser, ID: "oidc~u",
+			Name: new("User"), Email: new("u@example.com"), UserType: new(UserTypeApplication),
+		}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListRoleMembers = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("role member maps name and ident", func(t *testing.T) {
+		const roleID = "22222222-2222-4222-8222-222222222222"
+		c := cannedServer(t, http.StatusOK, `{"members":[{"type":"role","id":"`+roleID+`","ident":"lakekeeper~member","name":"member"}]}`)
+		got, err := c.ListRoleTransitiveMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &RoleMemberListResult{Members: []RoleMember{{
+			Type: RoleMemberTypeRole, ID: roleID,
+			Name: new("member"), Ident: new("lakekeeper~member"),
+		}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListRoleTransitiveMembers = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("next token mapped", func(t *testing.T) {
+		c := cannedServer(t, http.StatusOK, membersJSON)
+		got, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.NextPageToken == nil || *got.NextPageToken != "next" {
+			t.Errorf("NextPageToken = %v, want next", got.NextPageToken)
+		}
+	})
+
+	t.Run("member-of summaries map id ident name", func(t *testing.T) {
+		c := cannedServer(t, http.StatusOK, `{"roles":[{"id":"r0","ident":"lakekeeper~r0","name":"parent"}],"next-page-token":""}`)
+		got, err := c.ListRoleMemberOf(t.Context(), projectID, "r1", RoleMembershipListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &RoleMembershipListResult{Roles: []RoleMembership{{ID: "r0", Ident: "lakekeeper~r0", Name: "parent"}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListRoleMemberOf = %+v, want %+v", got, want)
+		}
+		got, err = c.ListRoleTransitiveMemberOf(t.Context(), projectID, "r1", RoleMembershipListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("ListRoleTransitiveMemberOf = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("malformed responses rejected as API errors", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			body string
+			call func(*Client) error
+		}{
+			"list missing members": {
+				body: `{}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+					return err
+				},
+			},
+			"list null members": {
+				body: `{"members":null}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+					return err
+				},
+			},
+			"transitive list null members": {
+				body: `{"members":null}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleTransitiveMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+					return err
+				},
+			},
+			"list unknown union": {
+				body: `{"members":[{"type":"group","id":"g"}]}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+					return err
+				},
+			},
+			"transitive list unknown union": {
+				body: `{"members":[{"type":"group","id":"g"}]}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleTransitiveMembers(t.Context(), projectID, "r1", RoleMemberListOptions{})
+					return err
+				},
+			},
+			"member-of missing roles": {
+				body: `{}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleMemberOf(t.Context(), projectID, "r1", RoleMembershipListOptions{})
+					return err
+				},
+			},
+			"member-of null roles": {
+				body: `{"roles":null}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleMemberOf(t.Context(), projectID, "r1", RoleMembershipListOptions{})
+					return err
+				},
+			},
+			"transitive member-of null roles": {
+				body: `{"roles":null}`,
+				call: func(c *Client) error {
+					_, err := c.ListRoleTransitiveMemberOf(t.Context(), projectID, "r1", RoleMembershipListOptions{})
+					return err
+				},
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				c := cannedServer(t, http.StatusOK, tc.body)
+				err := tc.call(c)
+				if err == nil {
+					t.Fatal("malformed response accepted")
+				}
+				if _, ok := errors.AsType[*Error](err); !ok {
+					t.Errorf("error %T is not an *Error: %v", err, err)
+				}
+			})
+		}
+	})
+}
+
+func TestRoleMemberRequestValidationAndEscaping(t *testing.T) {
+	const projectID = "11111111-1111-4111-8111-111111111111"
+	const roleMemberID = "22222222-2222-4222-8222-222222222222"
+
+	invalid := []struct {
+		name       string
+		memberType string
+		memberID   string
+	}{
+		{"empty type", "", "oidc~a"},
+		{"unknown type", "group", "g"},
+		{"user empty id", RoleMemberTypeUser, ""},
+		{"role empty id", RoleMemberTypeRole, ""},
+		{"user without separator", RoleMemberTypeUser, "alice"},
+		{"user empty idp", RoleMemberTypeUser, "~alice"},
+		{"user empty subject", RoleMemberTypeUser, "oidc~"},
+		{"user subject over 127 bytes", RoleMemberTypeUser, "oidc~" + strings.Repeat("a", 128)},
+		{"user control character", RoleMemberTypeUser, "oidc~a\x00b"},
+		{"role not a uuid", RoleMemberTypeRole, "not-a-uuid"},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name+" rejected", func(t *testing.T) {
+			c, requests := recordingServer(t, http.StatusOK, `{"members":[]}`)
+			addErr := c.AddRoleMember(t.Context(), projectID, "r1", RoleMemberRef{Type: tc.memberType, ID: tc.memberID})
+			removeErr := c.RemoveRoleMember(t.Context(), projectID, "r1", tc.memberType, tc.memberID)
+			if addErr == nil || removeErr == nil {
+				t.Fatalf("Add error = %v, Remove error = %v; want both non-nil", addErr, removeErr)
+			}
+			for _, err := range []error{addErr, removeErr} {
+				if _, ok := errors.AsType[*Error](err); ok {
+					t.Errorf("request-side error is an *Error: %v", err)
+				}
+			}
+			if n := len(requests()); n != 0 {
+				t.Errorf("sent %d requests, want 0", n)
+			}
+		})
+	}
+
+	t.Run("valid user with slash accepted", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, `{"members":[{"type":"user","id":"oidc~a/b"}]}`)
+		if err := c.AddRoleMember(t.Context(), projectID, "r1", RoleMemberRef{Type: RoleMemberTypeUser, ID: "oidc~a/b"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RemoveRoleMember(t.Context(), projectID, "r1", RoleMemberTypeUser, "oidc~a/b"); err != nil {
+			t.Fatal(err)
+		}
+		reqs := requests()
+		if len(reqs) != 2 {
+			t.Fatalf("got %d requests, want 2", len(reqs))
+		}
+		if reqs[0].Method != http.MethodPost || reqs[0].Path != "/management/v1/role/r1/members" {
+			t.Errorf("add request = %s %s", reqs[0].Method, reqs[0].Path)
+		}
+		wantBody := map[string]any{
+			"members": []any{map[string]any{"type": "user", "id": "oidc~a/b"}},
+		}
+		if !reflect.DeepEqual(reqs[0].Body, wantBody) {
+			t.Errorf("add body = %v, want %v", reqs[0].Body, wantBody)
+		}
+		if reqs[1].Method != http.MethodDelete || reqs[1].Path != "/management/v1/role/r1/members/user/oidc~a%2Fb" {
+			t.Errorf("remove request = %s %s", reqs[1].Method, reqs[1].Path)
+		}
+	})
+
+	t.Run("valid role uuid and 127-byte subject accepted", func(t *testing.T) {
+		c, requests := recordingServer(t, http.StatusOK, `{"members":[{"type":"role","id":"`+roleMemberID+`"}]}`)
+		if err := c.AddRoleMember(t.Context(), projectID, "r1", RoleMemberRef{Type: RoleMemberTypeRole, ID: roleMemberID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RemoveRoleMember(t.Context(), projectID, "r1", RoleMemberTypeRole, roleMemberID); err != nil {
+			t.Fatal(err)
+		}
+		subject := strings.Repeat("a", 127)
+		if err := c.AddRoleMember(t.Context(), projectID, "r1", RoleMemberRef{Type: RoleMemberTypeUser, ID: "oidc~" + subject}); err != nil {
+			t.Fatal(err)
+		}
+		reqs := requests()
+		if len(reqs) != 3 {
+			t.Fatalf("got %d requests, want 3", len(reqs))
+		}
+		wantBody := map[string]any{
+			"members": []any{map[string]any{"type": "role", "id": roleMemberID}},
+		}
+		if !reflect.DeepEqual(reqs[0].Body, wantBody) {
+			t.Errorf("add role body = %v, want %v", reqs[0].Body, wantBody)
+		}
+		if reqs[1].Path != "/management/v1/role/r1/members/role/"+roleMemberID {
+			t.Errorf("remove role path = %q", reqs[1].Path)
+		}
+	})
+}
+
+func TestRoleMemberRemoveEscapesSlash(t *testing.T) {
+	const projectID = "11111111-1111-4111-8111-111111111111"
+	c, requests := recordingServer(t, http.StatusNoContent, "")
+	if err := c.RemoveRoleMember(t.Context(), projectID, "r1", RoleMemberTypeUser, "oidc~a/b"); err != nil {
+		t.Fatal(err)
+	}
+	reqs := requests()
+	if len(reqs) != 1 {
+		t.Fatalf("got %d requests, want 1", len(reqs))
+	}
+	const want = "/management/v1/role/r1/members/user/oidc~a%2Fb"
+	if reqs[0].Method != http.MethodDelete || reqs[0].Path != want {
+		t.Errorf("request = %s %s, want DELETE %s", reqs[0].Method, reqs[0].Path, want)
+	}
+	if strings.Contains(reqs[0].Path, "%252F") {
+		t.Errorf("path double-escaped: %q", reqs[0].Path)
+	}
+}
+
+func TestRoleMembershipStatusPropagation(t *testing.T) {
+	const projectID = "11111111-1111-4111-8111-111111111111"
+	const roleMemberID = "22222222-2222-4222-8222-222222222222"
+
+	ops := []struct {
+		name string
+		op   string
+		call func(context.Context, *Client) error
+	}{
+		{
+			name: "ListRoleMembers", op: "list role members",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMembers(ctx, projectID, "r1", RoleMemberListOptions{})
+				return err
+			},
+		},
+		{
+			name: "ListRoleTransitiveMembers", op: "list transitive role members",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleTransitiveMembers(ctx, projectID, "r1", RoleMemberListOptions{})
+				return err
+			},
+		},
+		{
+			name: "AddRoleMember", op: "add role member",
+			call: func(ctx context.Context, c *Client) error {
+				return c.AddRoleMember(ctx, projectID, "r1", RoleMemberRef{Type: RoleMemberTypeRole, ID: roleMemberID})
+			},
+		},
+		{
+			name: "RemoveRoleMember", op: "remove role member",
+			call: func(ctx context.Context, c *Client) error {
+				return c.RemoveRoleMember(ctx, projectID, "r1", RoleMemberTypeUser, "oidc~a/b")
+			},
+		},
+		{
+			name: "ListRoleMemberOf", op: "list role member-of",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleMemberOf(ctx, projectID, "r1", RoleMembershipListOptions{})
+				return err
+			},
+		},
+		{
+			name: "ListRoleTransitiveMemberOf", op: "list transitive role member-of",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListRoleTransitiveMemberOf(ctx, projectID, "r1", RoleMembershipListOptions{})
+				return err
+			},
+		},
+	}
+
+	for _, status := range []int{http.StatusNotFound, http.StatusForbidden, http.StatusNotImplemented, http.StatusInternalServerError} {
+		for _, op := range ops {
+			t.Run(fmt.Sprintf("%s %d", op.name, status), func(t *testing.T) {
+				c := cannedServer(t, status, fmt.Sprintf(`{"error":{"code":%d,"message":"m","type":"T"}}`, status))
+				err := op.call(t.Context(), c)
+				if err == nil {
+					t.Fatal("call succeeded, want error")
+				}
+				if got := StatusCode(err); got != status {
+					t.Errorf("StatusCode(%v) = %d, want %d", err, got, status)
+				}
+				if got, want := IsNotFound(err), status == http.StatusNotFound; got != want {
+					t.Errorf("IsNotFound(%v) = %v, want %v", err, got, want)
+				}
+				if !strings.HasPrefix(err.Error(), op.op+":") {
+					t.Errorf("error message %q does not start with operation %q", err.Error(), op.op)
+				}
+			})
+		}
 	}
 }

@@ -23,6 +23,8 @@ const (
 	roleMetadataJSON = `{"id":"r1","ident":"lakekeeper~r1","name":"role","project-id":"p1","provider-id":"lakekeeper","source-id":"r1"}`
 	sourceRoleJSON   = `{"id":"r1","project-id":"p1","name":"role","description":"desc","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","ident":"oidc~sub","provider-id":"oidc","source-id":"sub"}`
 	userJSON         = `{"id":"oidc~a/b","name":"user","email":"u@example.com","user-type":"human","created-at":"2025-01-02T03:04:05.123456Z","updated-at":"2025-02-03T04:05:06Z","last-updated-with":"create-endpoint"}`
+	membersJSON      = `{"members":[{"type":"user","id":"oidc~a/b","name":"user","email":"u@example.com","user-type":"human"},{"type":"role","id":"r2","ident":"lakekeeper~r2","name":"member"}],"next-page-token":"next"}`
+	membershipsJSON  = `{"roles":[{"id":"r0","ident":"lakekeeper~r0","name":"parent"}],"next-page-token":"next"}`
 
 	warehouseJSON = `{"id":"w1","warehouse-id":"w1","project-id":"p1","name":"wh","protected":true,"status":"active","allowed-format-versions":[1,2],` +
 		`"storage-profile":{"type":"s3","bucket":"b","region":"r","sts-enabled":true,"key-prefix":"p","allow-alternative-protocols":true,"assume-role-arn":"arn:a","aws-kms-key-arn":"arn:k","endpoint":"http://e","flavor":"s3-compat","path-style-access":true,"push-s3-delete-disabled":false,"remote-signing-url-style":"path","sts-role-arn":"arn:s","sts-token-validity-seconds":60},` +
@@ -44,6 +46,11 @@ var wireRoutes = map[string]string{
 	"PUT /management/v1/role/r1":                          roleJSON,
 	"GET /management/v1/role/r1/metadata":                 roleMetadataJSON,
 	"PUT /management/v1/role/r1/source-system":            sourceRoleJSON,
+	"GET /management/v1/role/r1/members":                  membersJSON,
+	"GET /management/v1/role/r1/members/transitive":       membersJSON,
+	"POST /management/v1/role/r1/members":                 `{"members":[{"type":"user","id":"oidc~a/b"}]}`,
+	"GET /management/v1/role/r1/member-of":                membershipsJSON,
+	"GET /management/v1/role/r1/member-of/transitive":     membershipsJSON,
 	"POST /management/v1/user":                            userJSON,
 	"GET /management/v1/user":                             `{"users":[` + userJSON + `]}`,
 	"GET /management/v1/user/oidc~a%2Fb":                  userJSON,
@@ -170,6 +177,27 @@ func TestWire(t *testing.T) {
 	step("ListRoles", func() (any, error) { return c.ListRoles(ctx, "p1", nil) })
 	step("ListRoles with token", func() (any, error) { return c.ListRoles(ctx, "p1", new("next")) })
 	step("SearchRoles", func() (any, error) { return c.SearchRoles(ctx, "p1", "role") })
+	step("ListRoleMembers", func() (any, error) {
+		return c.ListRoleMembers(ctx, "p1", "r1", RoleMemberListOptions{Type: new(RoleMemberTypeUser)})
+	})
+	step("ListRoleMembers with token", func() (any, error) {
+		return c.ListRoleMembers(ctx, "p1", "r1", RoleMemberListOptions{Type: new(RoleMemberTypeUser), PageToken: new("next")})
+	})
+	step("ListRoleTransitiveMembers", func() (any, error) {
+		return c.ListRoleTransitiveMembers(ctx, "p1", "r1", RoleMemberListOptions{Type: new(RoleMemberTypeRole), PageToken: new("next")})
+	})
+	step("AddRoleMember", func() (any, error) {
+		return none(c.AddRoleMember(ctx, "p1", "r1", RoleMemberRef{Type: RoleMemberTypeUser, ID: "oidc~a/b"}))
+	})
+	step("RemoveRoleMember", func() (any, error) {
+		return none(c.RemoveRoleMember(ctx, "p1", "r1", RoleMemberTypeUser, "oidc~a/b"))
+	})
+	step("ListRoleMemberOf with token", func() (any, error) {
+		return c.ListRoleMemberOf(ctx, "p1", "r1", RoleMembershipListOptions{PageToken: new("next")})
+	})
+	step("ListRoleTransitiveMemberOf with token", func() (any, error) {
+		return c.ListRoleTransitiveMemberOf(ctx, "p1", "r1", RoleMembershipListOptions{PageToken: new("next")})
+	})
 
 	step("ProvisionUser", func() (any, error) {
 		return c.ProvisionUser(ctx, ProvisionUserRequest{ID: new("oidc~a/b"), Name: new("user"), Email: new("u@example.com"), UserType: new(UserTypeHuman), UpdateIfExists: true})
