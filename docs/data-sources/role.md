@@ -4,14 +4,14 @@ page_title: "lakekeeper_role Data Source - terraform-provider-lakekeeper"
 subcategory: ""
 description: |-
   The lakekeeper_role data source retrieves information a lakekeeper role.
-  Upstream API: Lakekeeper REST API docs https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role
+  Upstream API: get_role https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role, get_role_metadata https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata
 ---
 
 # lakekeeper_role (Data Source)
 
 The `lakekeeper_role` data source retrieves information a lakekeeper role.
 
-**Upstream API**: [Lakekeeper REST API docs](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role)
+**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), [get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)
 
 ## Example Usage
 
@@ -45,4 +45,13 @@ data "lakekeeper_role" "scientist" {
 - `created_at` (String) When the role has been created.
 - `description` (String) The description of the role.
 - `id` (String) The ID of the role. in the form `{{project_id}}/{{role_id}}`
+- `ident` (String) The role's identifier in the form `<provider>~<source_id>`, from Lakekeeper role metadata. In the default source system the provider is `lakekeeper` and the source ID is the role ID.
+
+**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), [get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)
+- `provider_id` (String) The ID of the source-system provider that owns the role, from Lakekeeper role metadata. Defaults to `lakekeeper` in the default source system.
+
+**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), [get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)
+- `source_id` (String) The role's ID within its source system, from Lakekeeper role metadata. Defaults to the role ID in the default source system.
+
+**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), [get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)
 - `updated_at` (String) When the role has last been modified.

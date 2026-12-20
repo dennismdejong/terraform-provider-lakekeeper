@@ -88,7 +88,7 @@ _You can assign roles to other objects with the appropriate resources._
 
 ## Assign the Role to a User
 
-Finally, link the role to a specific user by assigning the `assignee` permission to them:
+`lakekeeper_role_user_assignment` and `lakekeeper_role_role_assignment` manage role assignments: they grant a user or another role permissions on the role object itself, such as the `assignee` and `ownership` grants. A role assignment is not role membership; it does not make the user or role a member of the role.
 
 ```terraform
 resource "lakekeeper_role_user_assignment" "select_peter" {
@@ -98,7 +98,56 @@ resource "lakekeeper_role_user_assignment" "select_peter" {
 }
 ```
 
-> Peter now has read-only access to the warehouse via the `test-role`.
+> Peter is assigned the role with the `assignee` grant on the role object. To make Peter inherit the role's grants on other objects, add him as a role member below.
+
+## Role Membership
+
+A role membership makes a user or another role a member of a role, so the member inherits the role's grants (for example the warehouse permissions granted above). Manage one direct membership with `lakekeeper_role_member`. Every membership request is scoped to `project_id`; both the role and the member must belong to that project.
+
+```terraform
+# Make Peter a direct member of the select role, so he inherits its grants.
+resource "lakekeeper_role_member" "peter" {
+  project_id  = data.lakekeeper_default_project.default.id
+  role_id     = lakekeeper_role.select.role_id
+  member_type = "user"
+  member_id   = lakekeeper_user.peter.id
+}
+
+# A role can be a member of another role; its members also inherit the parent role's grants.
+resource "lakekeeper_role_member" "nested_role" {
+  project_id  = data.lakekeeper_default_project.default.id
+  role_id     = lakekeeper_role.select.role_id
+  member_type = "role"
+  member_id   = "9d8fd24b-55a7-473f-ad7f-66d4b8e8d6ae"
+}
+```
+
+If the user or role is already a direct member of the role, for example one added in the Lakekeeper UI, creating the resource fails with an error that asks you to import it instead of silently taking it over. Import the existing membership first using the ID `{{ "{{project_id}}/{{role_id}}/{{member_type}}/{{member_id}}" }}`:
+
+```shell
+terraform import lakekeeper_role_member.peter "<project_id>/<role_id>/user/<member_id>"
+```
+
+A user member ID is `<idp>~<subject>` and may contain `/`; the slash stays part of `member_id`. A role member ID is a UUID.
+
+Use the `lakekeeper_role_members` data source to list a role's members, optionally filtering by `member_type = "user"` or `"role"`. Set `transitive = true` to include members of member roles too. The `lakekeeper_role_member_of` data source lists the parent roles of a role; it defaults to direct parent roles and also accepts `transitive = true`:
+
+```terraform
+data "lakekeeper_role_members" "select" {
+  project_id = data.lakekeeper_default_project.default.id
+  role_id    = lakekeeper_role.select.role_id
+}
+
+data "lakekeeper_role_member_of" "select" {
+  project_id = data.lakekeeper_default_project.default.id
+  role_id    = lakekeeper_role.select.role_id
+  transitive = true
+}
+```
+
+`transitive = true` requires catalog-managed role assignments. With an authorizer such as OpenFGA, which does not support transitive role membership, Lakekeeper answers HTTP 501 and the data source reports an error instead of an empty list; use the direct query (`transitive = false`) there.
+
+The `lakekeeper_role` resource and data source also expose the server's role metadata as computed `ident`, `provider_id` and `source_id` attributes. The resource accepts an optional `source_system = { provider_id = "...", source_id = "..." }` block to manage which source system owns the role; omit or remove the block to leave the server's current source system alone.
 
 ## Import Existing Grants Before Managing Them
 
