@@ -3,14 +3,14 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "System context: terraform-provider-lakekeeper",
-    "output": ".archify/architecture-system-context-20261209-120317/system-context.html",
+    "output": ".archify/architecture-system-context-20261214-220034/system-context.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "884dd6255f6ee4178a166c3ef0a852938ab85b9e"
+      "revision": "79306de43513f3df068e8eede4e68739897677e3"
     }
   },
   "components": [
@@ -34,7 +34,7 @@
       "pos": [310, 120],
       "size": [150, 64],
       "sources": [
-        { "path": "internal/provider/provider.go", "line": 102, "end_line": 222, "label": "Configure builds the client" },
+        { "path": "internal/provider/provider.go", "line": 124, "end_line": 229, "label": "Configure builds the client" },
         { "path": "internal/provider/registry.go", "line": 17, "end_line": 25, "label": "registerResource / registerDataSource" },
         { "path": "internal/provider/resource_project.go", "line": 97, "end_line": 97, "label": "r.client.CreateProject" }
       ]
@@ -49,7 +49,7 @@
       "size": [150, 64],
       "sources": [
         { "path": "internal/provider/api/client.go", "line": 1, "end_line": 36, "label": "only package that uses the SDK" },
-        { "path": "internal/provider/api/config.go", "line": 37, "end_line": 104, "label": "OIDC token source and TLS" },
+        { "path": "internal/provider/api/config.go", "line": 54, "end_line": 163, "label": "auth source selection and TLS" },
         { "path": "internal/provider/api/management.go", "line": 66, "end_line": 73, "label": "CreateProject calls the SDK" }
       ]
     },
@@ -73,8 +73,8 @@
       "pos": [1070, 120],
       "size": [150, 64],
       "sources": [
-        { "path": "internal/provider/api/config.go", "line": 96, "end_line": 98, "label": "client for the base URL" },
-        { "path": "internal/provider/provider.go", "line": 64, "end_line": 67, "label": "endpoint attribute" }
+        { "path": "internal/provider/api/config.go", "line": 102, "end_line": 105, "label": "client for the base URL" },
+        { "path": "internal/provider/provider.go", "line": 70, "end_line": 73, "label": "endpoint attribute" }
       ]
     },
     {
@@ -86,8 +86,8 @@
       "pos": [810, 300],
       "size": [150, 64],
       "sources": [
-        { "path": "internal/provider/api/config.go", "line": 84, "end_line": 98, "label": "clientcredentials token source" },
-        { "path": "internal/provider/provider.go", "line": 68, "end_line": 85, "label": "auth_url, client_id, secret, scopes" }
+        { "path": "internal/provider/api/config.go", "line": 133, "end_line": 147, "label": "clientcredentials token source" },
+        { "path": "internal/provider/provider.go", "line": 74, "end_line": 91, "label": "auth_url, client_id, secret, scopes" }
       ]
     }
   ],
@@ -106,7 +106,7 @@
       "dot": "cyan",
       "title": "Provider configuration",
       "items": [
-        "endpoint, auth_url, client_id, client_secret and scopes, or the LAKEKEEPER_* environment variables",
+        "endpoint, auth_method, OIDC fields, token and k8s_service_account_token_path, or the LAKEKEEPER_* environment variables",
         "cacert_file and insecure set up TLS for every request",
         "Configure builds one *api.Client and hands it to every resource and data source"
       ]
@@ -124,8 +124,8 @@
       "dot": "rose",
       "title": "Authentication",
       "items": [
-        "OAuth 2.0 client credentials grant against auth_url",
-        "The token source is set up in api/config.go; the SDK fetches and refreshes the token",
+        "auth_method chooses OIDC client credentials, a static bearer token or a Kubernetes service account token",
+        "The auth source is set up in api/config.go; for OIDC the SDK fetches and refreshes the token from auth_url",
         "Each REST call carries the token as a bearer token"
       ]
     }

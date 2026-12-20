@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -119,4 +122,89 @@ func TestProvider_OIDCAuth(t *testing.T) {
 		},
 	})
 
+}
+
+// testAccBearerProviderAuth starts a mock Lakekeeper server, configures the
+// provider with providerConfig, reads lakekeeper_server_info, and checks that
+// every request carried the expected Authorization header.
+func testAccBearerProviderAuth(t *testing.T, providerConfig, wantAuth string) {
+	t.Helper()
+	var mu sync.Mutex
+	var authHeaders []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		authHeaders = append(authHeaders, r.Header.Get("Authorization"))
+		mu.Unlock()
+		if r.URL.Path == "/management/v1/info" && r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{
+				"version":"0.15.0",
+				"lakekeeper-version":"0.15.0",
+				"bootstrapped":true,
+				"server-id":"00000000-0000-0000-0000-000000000000",
+				"default-project-id":"00000000-0000-0000-0000-000000000000",
+				"authz-backend":"allow-all",
+				"aws-system-identities-enabled":false,
+				"azure-system-identities-enabled":false,
+				"gcp-system-identities-enabled":false,
+				"queues":["tabular_expiration","tabular_purge"],
+				"managed-role-providers":[],
+				"license-status":{"license-type":"Apache-2.0","valid":true}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	//lintignore:AT001 // Providers don't need check destroy in their tests
+	resource.ParallelTest(t, resource.TestCase{
+		Steps: []resource.TestStep{
+			{
+				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+				//lintignore:AT004 // Explicitly testing a provider configuration
+				Config: fmt.Sprintf(`
+					provider "lakekeeper" {
+						endpoint = %q
+						%s
+						initial_bootstrap = false
+					}
+
+					data "lakekeeper_server_info" "test" {}
+					`, server.URL, providerConfig),
+				Check: func(*terraform.State) error {
+					mu.Lock()
+					defer mu.Unlock()
+					if len(authHeaders) == 0 {
+						return fmt.Errorf("expected at least one request")
+					}
+					for _, got := range authHeaders {
+						if got != wantAuth {
+							return fmt.Errorf("Authorization = %q, want %q", got, wantAuth)
+						}
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
+func TestProvider_StaticTokenAuth(t *testing.T) {
+	testAccBearerProviderAuth(t, `
+		auth_method = "token"
+		token = "test-token"
+	`, "Bearer test-token")
+}
+
+func TestProvider_KubernetesAuth(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte("k8s-test-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testAccBearerProviderAuth(t, fmt.Sprintf(`
+		auth_method = "kubernetes"
+		k8s_service_account_token_path = %q
+	`, path), "Bearer k8s-test-token")
 }
