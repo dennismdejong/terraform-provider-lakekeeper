@@ -77,11 +77,13 @@ func CreateProject(t *testing.T) *api.Project {
 	return project
 }
 
-// CreateWarehouse is a test helper for creating a warehouse.
-func CreateWarehouse(t *testing.T, projectID, keyPrefix string) *api.Warehouse {
+// CreateWarehouse is a test helper for creating a warehouse. Optional
+// configure functions adjust the create request before it is sent, for
+// example to set a format-version policy.
+func CreateWarehouse(t *testing.T, projectID, keyPrefix string, configure ...func(*api.CreateWarehouseRequest)) *api.Warehouse {
 	t.Helper()
 
-	warehouseID, err := TestLakekeeperClient.CreateWarehouse(t.Context(), projectID, api.CreateWarehouseRequest{
+	req := api.CreateWarehouseRequest{
 		Name: acctest.RandString(8),
 		StorageProfile: &api.S3StorageProfile{
 			Bucket:          "testacc",
@@ -95,7 +97,12 @@ func CreateWarehouse(t *testing.T, projectID, keyPrefix string) *api.Warehouse {
 			SecretAccessKey: "testacc-secret-key",
 		},
 		DeleteProfile: &api.DeleteProfile{Type: api.DeleteProfileTypeHard},
-	})
+	}
+	for _, fn := range configure {
+		fn(&req)
+	}
+
+	warehouseID, err := TestLakekeeperClient.CreateWarehouse(t.Context(), projectID, req)
 	if err != nil {
 		t.Fatalf("could not create test warehouse: %v", err)
 	}

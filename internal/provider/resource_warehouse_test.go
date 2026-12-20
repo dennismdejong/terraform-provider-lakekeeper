@@ -969,6 +969,10 @@ func TestAccLakekeeperWarehouse_formatVersionPolicyDrift(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccWarehousePolicyConfig(rName, project.ID, policy),
+				// The Check function changes the policy out of band, so the
+				// post-apply refresh plan must be non-empty: that is the drift
+				// this test detects and repairs in the next step.
+				ExpectNonEmptyPlan: true,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("lakekeeper_warehouse.policy", "default_format_version", "1"),
 					func(s *terraform.State) error {
