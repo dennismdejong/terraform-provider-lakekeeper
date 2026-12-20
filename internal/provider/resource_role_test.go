@@ -41,6 +41,9 @@ func TestAccLakekeeperRole_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "id"),
 					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "role_id"),
 					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "created_at"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttrPair("lakekeeper_role.foo", "source_id", "lakekeeper_role.foo", "role_id"),
+					resource.TestMatchResourceAttr("lakekeeper_role.foo", "ident", regexp.MustCompile(`^lakekeeper~`)),
 				),
 			},
 			// Verify import
@@ -245,6 +248,115 @@ func TestAccLakekeeperRole_projectChangeReplaces(t *testing.T) {
 					},
 				},
 				Check: resource.TestCheckResourceAttr("lakekeeper_role.foo", "project_id", project.ID),
+			},
+		},
+	})
+}
+
+// Managing source_system: create sends the pair, a matching block after import
+// applies without an API write, a differing block updates in place, and
+// removing the block stops management without resetting the server values.
+func TestAccLakekeeperRole_sourceSystem(t *testing.T) {
+	rName := acctest.RandomWithPrefix("role")
+	project := testutil.CreateProject(t)
+	source1 := acctest.RandString(12)
+	source2 := acctest.RandString(12)
+
+	config := func(sourceID string, withBlock bool) string {
+		if !withBlock {
+			return fmt.Sprintf(`
+			resource "lakekeeper_role" "foo" {
+			  name = %q
+			  project_id = %q
+			}
+			`, rName, project.ID)
+		}
+		return fmt.Sprintf(`
+		resource "lakekeeper_role" "foo" {
+		  name = %q
+		  project_id = %q
+		  source_system = {
+		    provider_id = "lakekeeper"
+		    source_id = %q
+		  }
+		}
+		`, rName, project.ID, sourceID)
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperRoleDestroy,
+		Steps: []resource.TestStep{
+			// Create with a source system on a non-default project.
+			{
+				Config: config(source1, true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "name", rName),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "project_id", project.ID),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", source1),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source1),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.source_id", source1),
+					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "role_id"),
+				),
+			},
+			// Import fills computed metadata and leaves source_system null.
+			{
+				ResourceName:            "lakekeeper_role.foo",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"source_system"},
+			},
+			// Re-applying the matching block after import restores the block
+			// without changing the server's source system.
+			{
+				Config: config(source1, true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_role.foo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", source1),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source1),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.source_id", source1),
+				),
+			},
+			// A differing block updates the server source system in place.
+			{
+				Config: config(source2, true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_role.foo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", source2),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source2),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.source_id", source2),
+				),
+			},
+			// Removing the block stops management without resetting the server.
+			{
+				Config: config("", false),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_role.foo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("lakekeeper_role.foo", "source_system"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", source2),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source2),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "name", rName),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "project_id", project.ID),
+				),
 			},
 		},
 	})
