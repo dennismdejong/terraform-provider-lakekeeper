@@ -4,6 +4,7 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -46,6 +47,9 @@ func TestAccDataLakekeeperRole_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "name", roleDefaultProject.Name),
 					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "description", *roleDefaultProject.Description),
 					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "created_at", roleDefaultProject.CreatedAt),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "ident", roleDefaultProject.Ident),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "provider_id", roleDefaultProject.ProviderID),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.default", "source_id", roleDefaultProject.SourceID),
 
 					// role in created project
 					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "id", fmt.Sprintf("%s/%s", project.ID, roleNewProject.ID)),
@@ -54,6 +58,9 @@ func TestAccDataLakekeeperRole_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "name", roleNewProject.Name),
 					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "description", *roleNewProject.Description),
 					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "created_at", roleNewProject.CreatedAt),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "ident", roleNewProject.Ident),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "provider_id", roleNewProject.ProviderID),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.new", "source_id", roleNewProject.SourceID),
 				),
 			},
 		},
@@ -85,6 +92,9 @@ func TestAccDataLakekeeperRole_byName(t *testing.T) {
 					resource.TestCheckResourceAttr("data.lakekeeper_role.by_name", "name", roleName),
 					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_name", "role_id", "lakekeeper_role.test", "role_id"),
 					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_name", "id", "lakekeeper_role.test", "id"),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.by_name", "provider_id", "lakekeeper"),
+					resource.TestMatchResourceAttr("data.lakekeeper_role.by_name", "ident", regexp.MustCompile(`^lakekeeper~`)),
+					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_name", "source_id", "lakekeeper_role.test", "role_id"),
 				),
 			},
 			// A name in another case finds the same role and keeps its configured spelling.
@@ -93,6 +103,9 @@ func TestAccDataLakekeeperRole_byName(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("data.lakekeeper_role.by_name", "name", strings.ToUpper(roleName)),
 					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_name", "role_id", "lakekeeper_role.test", "role_id"),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.by_name", "provider_id", "lakekeeper"),
+					resource.TestMatchResourceAttr("data.lakekeeper_role.by_name", "ident", regexp.MustCompile(`^lakekeeper~`)),
+					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_name", "source_id", "lakekeeper_role.test", "role_id"),
 				),
 			},
 		},
@@ -121,6 +134,9 @@ func TestAccDataLakekeeperRole_byID(t *testing.T) {
 					resource.TestCheckResourceAttr("data.lakekeeper_role.by_id", "name", roleName),
 					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_id", "role_id", "lakekeeper_role.test", "role_id"),
 					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_id", "id", "lakekeeper_role.test", "id"),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.by_id", "provider_id", "lakekeeper"),
+					resource.TestMatchResourceAttr("data.lakekeeper_role.by_id", "ident", regexp.MustCompile(`^lakekeeper~`)),
+					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_id", "source_id", "lakekeeper_role.test", "role_id"),
 				),
 			},
 			// An upper-case role ID finds the same role.
@@ -134,7 +150,12 @@ func TestAccDataLakekeeperRole_byID(t *testing.T) {
 					project_id = %[1]q
 					role_id    = upper(lakekeeper_role.test.role_id)
 				}`, project.ID, roleName),
-				Check: resource.TestCheckResourceAttr("data.lakekeeper_role.by_id", "name", roleName),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("data.lakekeeper_role.by_id", "name", roleName),
+					resource.TestCheckResourceAttr("data.lakekeeper_role.by_id", "provider_id", "lakekeeper"),
+					resource.TestMatchResourceAttr("data.lakekeeper_role.by_id", "ident", regexp.MustCompile(`^lakekeeper~`)),
+					resource.TestCheckResourceAttrPair("data.lakekeeper_role.by_id", "source_id", "lakekeeper_role.test", "role_id"),
+				),
 			},
 		},
 	})

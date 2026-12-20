@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
@@ -96,9 +97,46 @@ func TestRoleNameLookup(t *testing.T) {
 }
 
 func TestRoleReadByIDAndName(t *testing.T) {
+	t.Run("schema", func(t *testing.T) {
+		ctx := context.Background()
+		d := &lakekeeperRoleDataSource{}
+		var resp datasource.SchemaResponse
+		d.Schema(ctx, datasource.SchemaRequest{}, &resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatal(resp.Diagnostics)
+		}
+		if !strings.Contains(resp.Schema.MarkdownDescription, "get_role") ||
+			!strings.Contains(resp.Schema.MarkdownDescription, "get_role_metadata") {
+			t.Errorf("schema description must reference role metadata APIs: %q", resp.Schema.MarkdownDescription)
+		}
+		for _, name := range []string{"ident", "provider_id", "source_id"} {
+			attr, ok := resp.Schema.Attributes[name].(schema.StringAttribute)
+			if !ok {
+				t.Fatalf("%s is not a string attribute", name)
+			}
+			if !attr.Computed || attr.Optional || attr.Required {
+				t.Errorf("%s must be computed only, got required=%v optional=%v computed=%v", name, attr.Required, attr.Optional, attr.Computed)
+			}
+			desc := attr.GetMarkdownDescription()
+			for _, want := range []string{"role metadata", "get_role", "get_role_metadata", "lakekeeper"} {
+				if !strings.Contains(desc, want) {
+					t.Errorf("%s description lacks %q: %q", name, want, desc)
+				}
+			}
+		}
+		identDesc := resp.Schema.Attributes["ident"].(schema.StringAttribute).GetMarkdownDescription()
+		if !strings.Contains(identDesc, "<provider>~<source_id>") || !strings.Contains(identDesc, "role ID") {
+			t.Errorf("ident description lacks format or default: %q", identDesc)
+		}
+		sourceDesc := resp.Schema.Attributes["source_id"].(schema.StringAttribute).GetMarkdownDescription()
+		if !strings.Contains(sourceDesc, "role ID") {
+			t.Errorf("source_id description lacks default: %q", sourceDesc)
+		}
+	})
+
 	for _, byName := range []bool{false, true} {
 		t.Run(fmt.Sprint(byName), func(t *testing.T) {
-			roleJSON := `{"id":"r","project-id":"p","name":"target","created-at":"2026-10-30T10:00:00Z","ident":"lakekeeper~r","provider-id":"lakekeeper","source-id":"r"}`
+			roleJSON := `{"id":"r","project-id":"p","name":"target","created-at":"2026-10-30T10:00:00Z","ident":"oidc~subject","provider-id":"oidc","source-id":"subject"}`
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if byName {
@@ -145,6 +183,12 @@ func TestRoleReadByIDAndName(t *testing.T) {
 			}
 			if result.ID.ValueString() != "p/r" || result.RoleID.ValueString() != "r" || result.Name.ValueString() != wantName {
 				t.Fatalf("incorrect role state: %+v", result)
+			}
+			if result.Ident.ValueString() != "oidc~subject" ||
+				result.ProviderID.ValueString() != "oidc" ||
+				result.SourceID.ValueString() != "subject" {
+				t.Fatalf("incorrect role metadata: ident=%q provider_id=%q source_id=%q",
+					result.Ident.ValueString(), result.ProviderID.ValueString(), result.SourceID.ValueString())
 			}
 		})
 	}

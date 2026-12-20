@@ -42,6 +42,10 @@ type lakekeeperRoleDataSourceModel struct {
 	Name        types.String `tfsdk:"name"`
 	Description types.String `tfsdk:"description"`
 
+	Ident      types.String `tfsdk:"ident"`
+	ProviderID types.String `tfsdk:"provider_id"`
+	SourceID   types.String `tfsdk:"source_id"`
+
 	CreatedAt types.String `tfsdk:"created_at"`
 	UpdatedAt types.String `tfsdk:"updated_at"`
 }
@@ -56,7 +60,7 @@ func (d *lakekeeperRoleDataSource) Schema(_ context.Context, _ datasource.Schema
 	resp.Schema = schema.Schema{
 		MarkdownDescription: fmt.Sprintf(`The ` + "`lakekeeper_role`" + ` data source retrieves information a lakekeeper role.
 
-**Upstream API**: [Lakekeeper REST API docs](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role)`),
+**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), [get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)`),
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -85,6 +89,24 @@ func (d *lakekeeperRoleDataSource) Schema(_ context.Context, _ datasource.Schema
 			"description": schema.StringAttribute{
 				MarkdownDescription: "The description of the role.",
 				Computed:            true,
+			},
+			"ident": schema.StringAttribute{
+				MarkdownDescription: "The role's identifier in the form `<provider>~<source_id>`, from Lakekeeper role metadata. In the default source system the provider is `lakekeeper` and the source ID is the role ID.\n\n" +
+					"**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), " +
+					"[get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)",
+				Computed: true,
+			},
+			"provider_id": schema.StringAttribute{
+				MarkdownDescription: "The ID of the source-system provider that owns the role, from Lakekeeper role metadata. Defaults to `lakekeeper` in the default source system.\n\n" +
+					"**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), " +
+					"[get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)",
+				Computed: true,
+			},
+			"source_id": schema.StringAttribute{
+				MarkdownDescription: "The role's ID within its source system, from Lakekeeper role metadata. Defaults to the role ID in the default source system.\n\n" +
+					"**Upstream API**: [get_role](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role), " +
+					"[get_role_metadata](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/role/operation/get_role_metadata)",
+				Computed: true,
 			},
 			"created_at": schema.StringAttribute{
 				MarkdownDescription: "When the role has been created.",
@@ -145,6 +167,9 @@ func (d *lakekeeperRoleDataSource) Read(ctx context.Context, req datasource.Read
 
 	state.Description = types.StringPointerValue(role.Description)
 	state.UpdatedAt = types.StringPointerValue(role.UpdatedAt)
+	state.Ident = types.StringValue(role.Ident)
+	state.ProviderID = types.StringValue(role.ProviderID)
+	state.SourceID = types.StringValue(role.SourceID)
 
 	diags := resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
