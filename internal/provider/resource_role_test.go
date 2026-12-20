@@ -301,15 +301,19 @@ func TestAccLakekeeperRole_sourceSystem(t *testing.T) {
 					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "role_id"),
 				),
 			},
-			// Import fills computed metadata and leaves source_system null.
+			// Import fills computed metadata and leaves source_system null;
+			// persisting the imported state carries that null block into the
+			// next step.
 			{
 				ResourceName:            "lakekeeper_role.foo",
 				ImportState:             true,
+				ImportStatePersist:      true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"source_system"},
 			},
 			// Re-applying the matching block after import restores the block
-			// without changing the server's source system.
+			// in state without changing the server's source system (no PUT,
+			// so no error even on a role the server would refuse to change).
 			{
 				Config: config(source1, true),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
