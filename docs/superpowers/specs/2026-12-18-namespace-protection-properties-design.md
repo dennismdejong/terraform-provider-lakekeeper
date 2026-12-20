@@ -107,10 +107,12 @@ data source, and make destroy fail clearly when the namespace is protected.
      configuration round-trips.
 2. Data source: computed `protected`, `properties`, `comment`, sharing the
    metadata split with the resource.
-3. Reserved keys: `namespace_id` is server-managed and `comment` is exposed
-   separately; both are stripped from `properties` on read. Supplying either in
-   `properties` fails Create/Update with an attribute diagnostic on
-   `properties` (never silently ignored).
+3. Reserved keys: `namespace_id` and `location` are server-managed and
+   `comment` is exposed separately; all three are stripped from `properties` on
+   read. Supplying any of them in `properties` fails Create/Update with an
+   attribute diagnostic on `properties` (never silently ignored). Lakekeeper
+   derives `location` from the warehouse storage on create and refuses to update
+   or remove it.
 4. Lifecycle:
    - Create sends user properties plus non-empty comment in `CreateNamespace`
      props and sets protection when planned true.

@@ -269,6 +269,7 @@ func TestAccLakekeeperNamespace_properties(t *testing.T) {
 					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.%", "2"),
 					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.owner", "data"),
 					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "properties.tier", "gold"),
+					resource.TestCheckNoResourceAttr("lakekeeper_namespace.this", "properties.location"),
 					resource.TestCheckResourceAttr("lakekeeper_namespace.this", "comment", "created by test"),
 					testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{
 						"owner":   "data",
@@ -456,6 +457,7 @@ func testAccCheckNamespaceProperties(resourceName string, want map[string]string
 			return fmt.Errorf("could not load namespace properties: %w", err)
 		}
 		delete(props, namespacePropertyNamespaceID)
+		delete(props, namespacePropertyLocation)
 		if !maps.Equal(props, want) {
 			return fmt.Errorf("namespace properties = %v, want %v", props, want)
 		}

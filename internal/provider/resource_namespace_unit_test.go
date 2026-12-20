@@ -143,10 +143,19 @@ func TestNamespaceReadProperties(t *testing.T) {
 	}{
 		{
 			name:             "comment and user properties",
-			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `","comment":"hello","owner":"me"}}`,
+			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `","comment":"hello","location":"s3://bucket/prefix","owner":"me"}}`,
 			protectionStatus: http.StatusOK,
 			protectionBody:   `{"protected":true}`,
 			wantProps:        map[string]string{"owner": "me"},
+			wantComment:      "hello",
+			wantProtected:    true,
+		},
+		{
+			name:             "only server managed properties",
+			properties:       `{"namespace":["sales"],"properties":{"namespace_id":"` + namespace + `","comment":"hello","location":"s3://bucket/prefix"}}`,
+			protectionStatus: http.StatusOK,
+			protectionBody:   `{"protected":true}`,
+			wantProps:        map[string]string{},
 			wantComment:      "hello",
 			wantProtected:    true,
 		},
@@ -344,8 +353,10 @@ func TestNamespaceRejectsReservedProperties(t *testing.T) {
 	}{
 		{"create", "namespace_id", `property "namespace_id" is reserved for Lakekeeper; remove it from properties`},
 		{"create", "comment", `property "comment" is reserved; set the comment attribute instead`},
+		{"create", "location", `property "location" is reserved for Lakekeeper; remove it from properties`},
 		{"update", "namespace_id", `property "namespace_id" is reserved for Lakekeeper; remove it from properties`},
 		{"update", "comment", `property "comment" is reserved; set the comment attribute instead`},
+		{"update", "location", `property "location" is reserved for Lakekeeper; remove it from properties`},
 	} {
 		t.Run(tc.operation+" "+tc.key, func(t *testing.T) {
 			requests := 0

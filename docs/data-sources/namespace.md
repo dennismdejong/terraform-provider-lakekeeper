@@ -35,5 +35,5 @@ data "lakekeeper_namespace" "gold" {
 - `id` (String) Composite project/warehouse/namespace UUID identity.
 - `managed_access` (Boolean) Whether managed access is enabled directly on this namespace.
 - `namespace_id` (String) Namespace UUID for permission assignments.
-- `properties` (Map of String) User properties stored on the namespace, excluding `namespace_id` and `comment`.
+- `properties` (Map of String) User properties stored on the namespace, excluding `namespace_id`, `comment` and `location`.
 - `protected` (Boolean) Whether the namespace is protected from deletion.

@@ -13,6 +13,7 @@ import (
 const (
 	namespacePropertyNamespaceID = "namespace_id"
 	namespacePropertyComment     = "comment"
+	namespacePropertyLocation    = "location"
 )
 
 // userNamespaceProperties extracts user-managed properties from the Terraform
@@ -31,6 +32,9 @@ func userNamespaceProperties(ctx context.Context, props types.Map) (map[string]s
 	if _, ok := raw[namespacePropertyComment]; ok {
 		return nil, fmt.Errorf(`property %q is reserved; set the comment attribute instead`, namespacePropertyComment)
 	}
+	if _, ok := raw[namespacePropertyLocation]; ok {
+		return nil, fmt.Errorf(`property %q is reserved for Lakekeeper; remove it from properties`, namespacePropertyLocation)
+	}
 	if raw == nil {
 		raw = map[string]string{}
 	}
@@ -47,7 +51,10 @@ func namespaceCommentFromModel(comment types.String) string {
 }
 
 // namespaceMetadataFromProperties splits the catalog properties into the
-// namespace UUID, user-managed properties and comment.
+// namespace UUID, user-managed properties and comment. Lakekeeper manages the
+// namespace_id and location properties itself: it derives location from the
+// warehouse storage on create and refuses to update or remove it, so neither
+// belongs in user properties.
 func namespaceMetadataFromProperties(props map[string]string) (namespaceID string, userProperties map[string]string, comment string, err error) {
 	namespaceID = props[namespacePropertyNamespaceID]
 	if _, parseErr := uuid.Parse(namespaceID); parseErr != nil {
@@ -55,7 +62,7 @@ func namespaceMetadataFromProperties(props map[string]string) (namespaceID strin
 	}
 	userProperties = make(map[string]string, len(props))
 	for key, value := range props {
-		if key == namespacePropertyNamespaceID || key == namespacePropertyComment {
+		if key == namespacePropertyNamespaceID || key == namespacePropertyComment || key == namespacePropertyLocation {
 			continue
 		}
 		userProperties[key] = value

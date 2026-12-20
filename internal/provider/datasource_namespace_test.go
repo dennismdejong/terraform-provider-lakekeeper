@@ -66,6 +66,7 @@ func TestAccDataLakekeeperNamespace_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.lakekeeper_namespace.this", "properties.owner", "data"),
 					resource.TestCheckNoResourceAttr("data.lakekeeper_namespace.this", "properties.namespace_id"),
 					resource.TestCheckNoResourceAttr("data.lakekeeper_namespace.this", "properties.comment"),
+					resource.TestCheckNoResourceAttr("data.lakekeeper_namespace.this", "properties.location"),
 				),
 			},
 		},

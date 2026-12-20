@@ -55,7 +55,7 @@ func (d *lakekeeperNamespaceDataSource) Schema(_ context.Context, _ datasource.S
 			"properties": schema.MapAttribute{
 				Computed:            true,
 				ElementType:         types.StringType,
-				MarkdownDescription: "User properties stored on the namespace, excluding `namespace_id` and `comment`.",
+				MarkdownDescription: "User properties stored on the namespace, excluding `namespace_id`, `comment` and `location`.",
 			},
 			"comment": schema.StringAttribute{Computed: true, MarkdownDescription: "The namespace comment, or an empty string when it has none."},
 		},

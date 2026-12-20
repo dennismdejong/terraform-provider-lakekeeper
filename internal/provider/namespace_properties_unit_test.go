@@ -51,6 +51,13 @@ func TestUserNamespaceProperties(t *testing.T) {
 			wantErr: `property "comment" is reserved; set the comment attribute instead`,
 		},
 		{
+			name: "reserved location",
+			props: types.MapValueMust(types.StringType, map[string]attr.Value{
+				"location": types.StringValue("s3://bucket/prefix"),
+			}),
+			wantErr: `property "location" is reserved for Lakekeeper; remove it from properties`,
+		},
+		{
 			name: "both reserved keys prefers namespace_id",
 			props: types.MapValueMust(types.StringType, map[string]attr.Value{
 				"namespace_id": types.StringValue("x"),
@@ -100,10 +107,22 @@ func TestNamespaceMetadataFromProperties(t *testing.T) {
 			props: map[string]string{
 				"namespace_id": id,
 				"comment":      "hello",
+				"location":     "s3://bucket/prefix",
 				"owner":        "me",
 			},
 			wantNamespaceID: id,
 			wantProperties:  map[string]string{"owner": "me"},
+			wantComment:     "hello",
+		},
+		{
+			name: "only server-managed properties",
+			props: map[string]string{
+				"namespace_id": id,
+				"comment":      "hello",
+				"location":     "s3://bucket/prefix",
+			},
+			wantNamespaceID: id,
+			wantProperties:  map[string]string{},
 			wantComment:     "hello",
 		},
 		{

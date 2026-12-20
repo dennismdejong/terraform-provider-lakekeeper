@@ -41,7 +41,7 @@ resource "lakekeeper_namespace" "example" {
 
 - `comment` (String) A comment for the namespace, stored in the `comment` property. Omitting it keeps the server's value; set it to an empty string to clear it.
 - `managed_access` (Boolean) Centralize grants on descendants. Requires OpenFGA when set. Leaving this unset avoids the managed-access endpoint. Removing the setting preserves its remote value.
-- `properties` (Map of String) Arbitrary string properties stored on the namespace. The keys `namespace_id` and `comment` are reserved and cannot be set here; use the `comment` attribute for the comment. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.
+- `properties` (Map of String) Arbitrary string properties stored on the namespace. The keys `namespace_id`, `comment` and `location` are reserved and cannot be set here: Lakekeeper manages `namespace_id` and `location`, and `comment` is set with the `comment` attribute. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.
 - `protected` (Boolean) Whether the namespace is protected from deletion. While it is `true`, destroying the namespace fails: set it to `false` and apply first. Default is `false`.
 
 ### Read-Only

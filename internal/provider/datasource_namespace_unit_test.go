@@ -67,7 +67,7 @@ func TestExistingNamespaceRead(t *testing.T) {
 					if scenario == "missing UUID" {
 						id = ""
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"namespace": parts, "properties": map[string]string{"namespace_id": id, "comment": "hello", "owner": "me"}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"namespace": parts, "properties": map[string]string{"namespace_id": id, "comment": "hello", "location": "s3://bucket/prefix", "owner": "me"}})
 				case "/management/v1/permissions/namespace/" + namespace:
 					body := map[string]bool{"managed-access-inherited": false}
 					if scenario != "missing managed access" {

@@ -19,11 +19,11 @@
 - Acceptance tests start with `//go:build acceptance`; unit tests have no build tag and must run with `make test` (`RUN=TestName make test` for one test).
 - Run `make reviewable` (build, fmt, generate, test) before committing; run `make lint` when the environment allows it. `make lint` needs Docker for `lint-links` and `uv` for `lint-zizmor`.
 - Follow the drift rules: update `architecture/` diagrams and `contributing/` guides when touching source listed in their tables. Rebuild `graphify-out/graph.json` with `make graph` when `uv` is available (`uv` is available in this environment; `archify` and `docker` are not).
-- `namespace_id` and `comment` are reserved keys: never accept them in `properties`, always strip them on read. Import ID stays `project_id/warehouse_name/name`. Destroy never auto-unprotects.
+- `namespace_id`, `comment` and `location` are reserved keys: never accept them in `properties`, always strip them on read (`location` is derived by Lakekeeper on create and cannot be updated or removed). Import ID stays `project_id/warehouse_name/name`. Destroy never auto-unprotects.
 
 ## Review Focus
 
-1. `properties` contains `namespace_id` or `comment` -> Create/Update fail with an attribute diagnostic on `properties` instead of silently dropping or sending the key (`TestNamespaceRejectsReservedProperties`).
+1. `properties` contains `namespace_id`, `comment` or `location` -> Create/Update fail with an attribute diagnostic on `properties` instead of silently dropping or sending the key (`TestNamespaceRejectsReservedProperties`).
 2. Removing a key from a non-null `properties` map or setting `properties = {}` -> the key is removed server-side through `UpdateNamespaceProperties` removals, not left behind (`TestNamespacePropertyChanges`, `TestNamespaceUpdateProperties`, acceptance properties test).
 3. Setting `comment = ""` -> removes the server's `comment` property instead of storing an empty value (`TestNamespacePropertyChanges`, `TestNamespaceUpdateProperties`, acceptance properties test).
 4. Omitting `properties` or `comment` after import or drift -> preserves the server value rather than clearing it (`TestNamespacePropertyChanges`, acceptance import/omission steps).
@@ -244,7 +244,7 @@ git commit -m "feat(namespace): add namespace property helpers"
   - `lakekeeperNamespaceResourceModel` adds `Properties types.Map `tfsdk:"properties"`` and `Comment types.String `tfsdk:"comment"``.
   - Resource schema adds `"properties"` (`schema.MapAttribute`, `ElementType: types.StringType`, `Optional: true`, `Computed: true`, `mapplanmodifier.UseStateForUnknown()`) and `"comment"` (`schema.StringAttribute`, `Optional: true`, `Computed: true`, `stringplanmodifier.UseStateForUnknown()`).
   - Schema description strings (source of docs):
-    - `properties`: `Arbitrary string properties stored on the namespace. The keys \`namespace_id\` and \`comment\` are reserved and cannot be set here; use the \`comment\` attribute for the comment. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.`
+    - `properties`: `Arbitrary string properties stored on the namespace. The keys \`namespace_id\`, \`comment\` and \`location\` are reserved and cannot be set here: Lakekeeper manages \`namespace_id\` and \`location\`, and \`comment\` is set with the \`comment\` attribute. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.`
     - `comment`: `A comment for the namespace, stored in the \`comment\` property. Omitting it keeps the server's value; set it to an empty string to clear it.`
   - Reserved-key diagnostic: `resp.Diagnostics.AddAttributeError(path.Root("properties"), "Invalid namespace properties", err.Error())`.
   - Update failure diagnostic: `resp.Diagnostics.AddError("Cannot update namespace properties", fmt.Sprintf("Unable to update properties of namespace %s, %v", state.Name.ValueString(), err))`.
@@ -398,7 +398,7 @@ git commit -m "feat(namespace): enforce namespace protection"
 - Consumes: Task 1 `GetNamespaceProtection`; Task 2 `namespaceMetadataFromProperties`, `namespacePropertiesValue`.
 - Produces:
   - Model adds `Protected types.Bool `tfsdk:"protected"``, `Properties types.Map `tfsdk:"properties"``, `Comment types.String `tfsdk:"comment"``.
-  - Schema adds computed `protected` (description `Whether the namespace is protected from deletion.`), `properties` (`MapAttribute{Computed: true, ElementType: types.StringType}`, description `User properties stored on the namespace, excluding \`namespace_id\` and \`comment\`.`), `comment` (description `The namespace comment, or an empty string when it has none.`).
+  - Schema adds computed `protected` (description `Whether the namespace is protected from deletion.`), `properties` (`MapAttribute{Computed: true, ElementType: types.StringType}`, description `User properties stored on the namespace, excluding \`namespace_id\`, \`comment\` and \`location\`.`), `comment` (description `The namespace comment, or an empty string when it has none.`).
   - Schema `MarkdownDescription` updated to: `Read an existing namespace by its project, warehouse UUID and dotted path. Returns its user properties, comment and protection flag. Verifies the warehouse belongs to the project. Requires OpenFGA to read managed access. No resources or permissions are changed.`
   - `type namespaceReadResult struct { NamespaceID string; Protected bool; Properties map[string]string; Comment string; Managed bool }`
   - `func readExistingNamespace(ctx context.Context, client *api.Client, project, warehouse, name string) (*namespaceReadResult, error)`
@@ -451,7 +451,7 @@ git commit -m "feat(namespace): expose protection and properties on data source"
 **Interfaces:**
 - Consumes: resource schema/behavior from Tasks 3 and 4; `testutil.TestLakekeeperClient`; `api.Client.LoadNamespace`, `GetNamespaceProtection`, `SetNamespaceProtection`; iceberg catalog `LoadNamespaceProperties`.
 - Produces test helper functions in `resource_namespace_test.go`:
-  - `func testAccCheckNamespaceProperties(resourceName string, want map[string]string) resource.TestCheckFunc` — reads the namespace's catalog properties, deletes `namespace_id`, and asserts `maps.Equal(props, want)`; `want` includes `comment` only when non-empty.
+  - `func testAccCheckNamespaceProperties(resourceName string, want map[string]string) resource.TestCheckFunc` — reads the namespace's catalog properties, deletes the server-managed `namespace_id` and `location`, and asserts `maps.Equal(props, want)`; `want` includes `comment` only when non-empty.
   - `func testAccCheckNamespaceProtection(resourceName, warehouseID string, want bool) resource.TestCheckFunc` — reads `namespace_id` from Terraform state and calls `testutil.TestLakekeeperClient.GetNamespaceProtection(context.Background(), warehouseID, namespaceID)`.
 
 Add acceptance tests (all use `resource.ParallelTest`, `testAccProtoV6ProviderFactories`, and `CheckDestroy: testAccCheckLakekeeperNamespaceDestroy`):
@@ -460,7 +460,7 @@ Add acceptance tests (all use `resource.ParallelTest`, `testAccProtoV6ProviderFa
 
 `TestAccLakekeeperNamespace_properties`:
 - Setup project, warehouse and random name (`testutil.CreateProject`, `testutil.CreateWarehouse(t, project.ID, fmt.Sprintf("key-prefix-%d", rand.Int()))`, `acctest.RandString(8)`).
-- Step 1: config with `comment = "created by test"`, `properties = { owner = "data", tier = "gold" }`. Check `properties.% = "2"`, `properties.owner = "data"`, `properties.tier = "gold"`, `comment = "created by test"`, and `testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{"owner":"data","tier":"gold","comment":"created by test"})`; then import verify step (`ImportStateVerify: true`).
+- Step 1: config with `comment = "created by test"`, `properties = { owner = "data", tier = "gold" }`. Check `properties.% = "2"`, `properties.owner = "data"`, `properties.tier = "gold"`, no `properties.location`, `comment = "created by test"`, and `testAccCheckNamespaceProperties("lakekeeper_namespace.this", map[string]string{"owner":"data","tier":"gold","comment":"created by test"})`; then import verify step (`ImportStateVerify: true`).
 - Step 2: config with `comment = ""` and `properties = { owner = "analytics" }`. Check `properties.% = "1"`, `properties.owner = "analytics"`, `resource.TestCheckNoResourceAttr("lakekeeper_namespace.this", "properties.tier")`, `comment = ""`, and `testAccCheckNamespaceProperties(..., map[string]string{"owner":"analytics"})`; import verify step.
 - Step 3 (omission preserves): config with both `properties` and `comment` attributes omitted. Check `properties.owner = "analytics"`, `properties.% = "1"`, `comment = ""`; rely on the test framework's empty-plan check (no `ExpectNonEmptyPlan`).
 - Step 4 (clear map): config with `properties = {}` and `comment` omitted. Check `properties.% = "0"` and `testAccCheckNamespaceProperties(..., map[string]string{})`; import verify step.

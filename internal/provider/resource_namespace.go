@@ -79,7 +79,7 @@ func (r *lakekeeperNamespaceResource) Schema(ctx context.Context, req resource.S
 				ElementType:         types.StringType,
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Arbitrary string properties stored on the namespace. The keys `namespace_id` and `comment` are reserved and cannot be set here; use the `comment` attribute for the comment. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.",
+				MarkdownDescription: "Arbitrary string properties stored on the namespace. The keys `namespace_id`, `comment` and `location` are reserved and cannot be set here: Lakekeeper manages `namespace_id` and `location`, and `comment` is set with the `comment` attribute. Omitting this attribute keeps the server's values; remove a key or set an empty map to remove properties on the server.",
 				PlanModifiers: []planmodifier.Map{
 					mapplanmodifier.UseStateForUnknown(),
 				},
