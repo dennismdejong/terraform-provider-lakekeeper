@@ -62,20 +62,20 @@
       "sources": [
         {
           "path": "internal/provider/resource_role.go",
-          "line": 105,
-          "end_line": 113,
+          "line": 165,
+          "end_line": 173,
           "label": "Configure stores r.client"
         },
         {
           "path": "internal/provider/resource_role.go",
-          "line": 116,
-          "end_line": 150,
+          "line": 191,
+          "end_line": 224,
           "label": "Create"
         },
         {
           "path": "internal/provider/resource_role.go",
-          "line": 152,
-          "end_line": 191,
+          "line": 227,
+          "end_line": 262,
           "label": "Read"
         }
       ]
@@ -94,8 +94,8 @@
         },
         {
           "path": "internal/provider/api/management.go",
-          "line": 137,
-          "end_line": 156,
+          "line": 151,
+          "end_line": 177,
           "label": "CreateRole / GetRole"
         },
         {

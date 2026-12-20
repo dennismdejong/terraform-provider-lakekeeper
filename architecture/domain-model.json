@@ -37,8 +37,8 @@
       "sources": [
         {
           "path": "internal/provider/api/management.go",
-          "line": 238,
-          "end_line": 247,
+          "line": 610,
+          "end_line": 619,
           "label": "api.User"
         },
         {
@@ -71,8 +71,8 @@
       "sources": [
         {
           "path": "internal/provider/api/management.go",
-          "line": 25,
-          "end_line": 36,
+          "line": 29,
+          "end_line": 40,
           "label": "api.ServerInfo"
         }
       ]
@@ -93,8 +93,8 @@
         },
         {
           "path": "internal/provider/api/management.go",
-          "line": 75,
-          "end_line": 82,
+          "line": 79,
+          "end_line": 86,
           "label": "GetProject"
         }
       ]
@@ -114,20 +114,44 @@
         {
           "name": "project_id",
           "type": "string"
+        },
+        {
+          "name": "ident",
+          "type": "string"
+        },
+        {
+          "name": "provider_id",
+          "type": "string"
+        },
+        {
+          "name": "source_id",
+          "type": "string"
         }
       ],
       "sources": [
         {
           "path": "internal/provider/api/management.go",
-          "line": 110,
-          "end_line": 118,
+          "line": 114,
+          "end_line": 125,
           "label": "api.Role"
         },
         {
           "path": "internal/provider/resource_role.go",
-          "line": 74,
-          "end_line": 80,
+          "line": 88,
+          "end_line": 94,
           "label": "project_id"
+        },
+        {
+          "path": "internal/provider/resource_role.go",
+          "line": 103,
+          "end_line": 120,
+          "label": "ident, provider_id and source_id attributes"
+        },
+        {
+          "path": "internal/provider/api/management.go",
+          "line": 179,
+          "end_line": 187,
+          "label": "api.RoleMetadata"
         }
       ]
     },
@@ -151,8 +175,8 @@
       "sources": [
         {
           "path": "internal/provider/api/management.go",
-          "line": 60,
-          "end_line": 64,
+          "line": 64,
+          "end_line": 68,
           "label": "api.Project"
         },
         {
@@ -280,6 +304,38 @@
           "line": 10,
           "end_line": 15,
           "label": "one grant"
+        }
+      ]
+    },
+    {
+      "id": "role_membership",
+      "label": "Role membership",
+      "kind": "record",
+      "sublabel": "A direct member edge from a user or role to a role",
+      "row": 3,
+      "col": 3.5,
+      "attributes": [
+        {
+          "name": "member",
+          "type": "Assignee"
+        },
+        {
+          "name": "role",
+          "type": "Role"
+        }
+      ],
+      "sources": [
+        {
+          "path": "internal/provider/resource_role_member.go",
+          "line": 27,
+          "end_line": 34,
+          "label": "lakekeeper_role_member model"
+        },
+        {
+          "path": "internal/provider/api/management.go",
+          "line": 313,
+          "end_line": 331,
+          "label": "api.RoleMember and api.RoleMemberRef"
         }
       ]
     },
@@ -520,6 +576,20 @@
       "label": "holds",
       "fromSide": "bottom",
       "toSide": "top"
+    },
+    {
+      "id": "role_membership_member",
+      "from": "role_membership",
+      "to": "assignee",
+      "kind": "association",
+      "label": "held by"
+    },
+    {
+      "id": "role_membership_role",
+      "from": "role_membership",
+      "to": "role",
+      "kind": "association",
+      "label": "grants membership in"
     }
   ],
   "cards": [
