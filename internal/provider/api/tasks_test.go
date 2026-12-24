@@ -355,6 +355,52 @@ func TestListWarehouseTasksStopsOnEmptyPage(t *testing.T) {
 	}
 }
 
+// A repeated next-page-token with a non-empty page would never make progress,
+// so the listing fails instead of looping.
+func TestListWarehouseTasksFailsOnRepeatedPageTokenWithItems(t *testing.T) {
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"tabular_purge","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1","warehouse-id":"w1"}],"next-page-token":"same"}`))
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.ListWarehouseTasks(t.Context(), "w1", TaskListFilter{})
+	if err == nil || !strings.Contains(err.Error(), "repeated page token") {
+		t.Fatalf("ListWarehouseTasks = %v, want a repeated page token error", err)
+	}
+	if calls != 2 {
+		t.Errorf("requests = %d, want 2", calls)
+	}
+}
+
+func TestListProjectTasksFailsOnRepeatedPageTokenWithItems(t *testing.T) {
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1"}],"next-page-token":"same"}`))
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.ListProjectTasks(t.Context(), "p1", TaskListFilter{})
+	if err == nil || !strings.Contains(err.Error(), "repeated page token") {
+		t.Fatalf("ListProjectTasks = %v, want a repeated page token error", err)
+	}
+	if calls != 2 {
+		t.Errorf("requests = %d, want 2", calls)
+	}
+}
+
 func TestListProjectTasksStopsOnEmptyPage(t *testing.T) {
 	calls := 0
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
