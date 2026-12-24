@@ -252,6 +252,29 @@ func TestDeleteNamespaceFlags(t *testing.T) {
 	}
 }
 
+func TestDeleteNamespaceEmptyPath(t *testing.T) {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client, err := NewStaticTokenClient(context.Background(), server.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range [][]string{nil, {}} {
+		err = client.DeleteNamespace(context.Background(), "p1", "w1", path, true, true, false)
+		if err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Fatalf("DeleteNamespace path %v = %v, want a non-empty path error", path, err)
+		}
+	}
+	if called {
+		t.Error("DeleteNamespace sent a request for an empty namespace path")
+	}
+}
+
 func TestDeleteNamespaceNotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

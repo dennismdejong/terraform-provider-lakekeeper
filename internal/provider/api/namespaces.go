@@ -149,6 +149,9 @@ func (c *Client) catalogGet(ctx context.Context, op, projectID, warehouseID, esc
 // leaving them for expiration; purge also deletes the underlying files.
 func (c *Client) DeleteNamespace(ctx context.Context, projectID, warehouseID string, path []string, recursive, force, purge bool) error {
 	const op = "delete namespace"
+	if len(path) == 0 {
+		return fmt.Errorf("%s: namespace path must not be empty", op)
+	}
 	encodedPath, err := EncodeNamespacePath(path)
 	if err != nil {
 		return err
