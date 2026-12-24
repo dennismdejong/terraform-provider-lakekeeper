@@ -155,7 +155,7 @@ func (r *lakekeeperRoleMemberResource) Create(ctx context.Context, req resource.
 
 	existing, err := r.findMember(ctx, projectID, roleID, memberType, memberID)
 	if err != nil {
-		addRoleMemberAPIError(&resp.Diagnostics, "list", roleID, projectID, err)
+		addRoleMemberAPIError(&resp.Diagnostics, "list role members", roleID, projectID, err)
 		return
 	}
 	id := buildRoleMemberID(projectID, roleID, memberType, memberID)
@@ -176,7 +176,7 @@ func (r *lakekeeperRoleMemberResource) Create(ctx context.Context, req resource.
 		return
 	}
 	if err := r.client.AddRoleMember(ctx, projectID, roleID, api.RoleMemberRef{Type: memberType, ID: memberID}); err != nil {
-		addRoleMemberAPIError(&resp.Diagnostics, "add", roleID, projectID, err)
+		addRoleMemberAPIError(&resp.Diagnostics, "add role member", roleID, projectID, err)
 		return
 	}
 }
@@ -194,14 +194,14 @@ func (r *lakekeeperRoleMemberResource) Read(ctx context.Context, req resource.Re
 	if err != nil {
 		gone, checkErr := roleGone(ctx, r.client, roleID, err)
 		if checkErr != nil {
-			addRoleMemberAPIError(&resp.Diagnostics, "confirm role deletion", roleID, projectID, checkErr)
+			addRoleMemberAPIError(&resp.Diagnostics, "confirm role deletion", roleID, projectID, roleDeletionCheckError(err, checkErr))
 			return
 		}
 		if gone {
 			resp.State.RemoveResource(ctx)
 			return
 		}
-		addRoleMemberAPIError(&resp.Diagnostics, "list", roleID, projectID, err)
+		addRoleMemberAPIError(&resp.Diagnostics, "list role members", roleID, projectID, err)
 		return
 	}
 	if existing == nil {
@@ -231,11 +231,11 @@ func (r *lakekeeperRoleMemberResource) Delete(ctx context.Context, req resource.
 	if err != nil {
 		gone, checkErr := roleGone(ctx, r.client, roleID, err)
 		if checkErr != nil {
-			addRoleMemberAPIError(&resp.Diagnostics, "confirm role deletion", roleID, projectID, checkErr)
+			addRoleMemberAPIError(&resp.Diagnostics, "confirm role deletion", roleID, projectID, roleDeletionCheckError(err, checkErr))
 			return
 		}
 		if !gone {
-			addRoleMemberAPIError(&resp.Diagnostics, "remove", roleID, projectID, err)
+			addRoleMemberAPIError(&resp.Diagnostics, "remove role member", roleID, projectID, err)
 			return
 		}
 	}
@@ -271,7 +271,7 @@ func (r *lakekeeperRoleMemberResource) findMember(ctx context.Context, projectID
 		return page.Members, page.NextPageToken, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list role members: %w", err)
+		return nil, err
 	}
 	for i := range members {
 		if members[i].Type == memberType && members[i].ID == memberID {
@@ -286,6 +286,12 @@ func (r *lakekeeperRoleMemberResource) findMember(ctx context.Context, projectID
 func addRoleMemberAPIError(diags *diag.Diagnostics, op, roleID, projectID string, err error) {
 	diags.AddError(
 		"Lakekeeper API error occurred",
-		fmt.Sprintf("Unable to %s role member for role %s in project %s, %v", op, roleID, projectID, err),
+		fmt.Sprintf("Unable to %s for role %s in project %s, %v", op, roleID, projectID, err),
 	)
+}
+
+// roleDeletionCheckError combines the original membership error with the
+// failed role existence check so the diagnostic preserves both causes.
+func roleDeletionCheckError(err, checkErr error) error {
+	return fmt.Errorf("%w; role existence check failed: %v", err, checkErr)
 }

@@ -358,7 +358,7 @@ func TestRoleMemberCreate(t *testing.T) {
 		if !resp.Diagnostics.HasError() {
 			t.Fatal("create succeeded, want an error")
 		}
-		roleMemberTestCheckAPIError(t, resp.Diagnostics, "list", roleMemberTestRole, roleMemberTestProject)
+		roleMemberTestCheckAPIError(t, resp.Diagnostics, "list role members", roleMemberTestRole, roleMemberTestProject)
 		if len(*requests) != 1 || (*requests)[0].Method != http.MethodGet {
 			t.Errorf("requests = %+v, want one GET and no POST", *requests)
 		}
@@ -384,7 +384,7 @@ func TestRoleMemberCreate(t *testing.T) {
 		if !resp.Diagnostics.HasError() {
 			t.Fatal("create succeeded, want an error")
 		}
-		roleMemberTestCheckAPIError(t, resp.Diagnostics, "add", roleMemberTestRole, roleMemberTestProject)
+		roleMemberTestCheckAPIError(t, resp.Diagnostics, "add role member", roleMemberTestRole, roleMemberTestProject)
 		if len(*requests) != 2 || (*requests)[1].Method != http.MethodPost {
 			t.Errorf("requests = %+v, want GET then POST", *requests)
 		}
@@ -467,12 +467,14 @@ func TestRoleMemberRead(t *testing.T) {
 	stateID := buildRoleMemberID(roleMemberTestProject, roleMemberTestRole, memberType, memberID)
 
 	for _, tc := range []struct {
-		name         string
-		handle       func(t *testing.T, w http.ResponseWriter, req roleMemberTestRequest)
-		wantRemoved  bool
-		wantError    string
-		wantRequests int
-		check        func(t *testing.T, reqs []roleMemberTestRequest)
+		name          string
+		handle        func(t *testing.T, w http.ResponseWriter, req roleMemberTestRequest)
+		wantRemoved   bool
+		wantError     string
+		wantErrorAlso []string
+		forbidError   string
+		wantRequests  int
+		check         func(t *testing.T, reqs []roleMemberTestRequest)
 	}{
 		{
 			name: "present keeps state",
@@ -547,6 +549,7 @@ func TestRoleMemberRead(t *testing.T) {
 				_, _ = w.Write([]byte(`{"members":[],"next-page-token":"next"}`))
 			},
 			wantError:    "repeated page token",
+			forbidError:  "list role members: list role members:",
 			wantRequests: 2,
 		},
 		{
@@ -568,8 +571,10 @@ func TestRoleMemberRead(t *testing.T) {
 				}
 				roleMemberTestWriteError(w, http.StatusInternalServerError)
 			},
-			wantError:    "Unable to list role member",
-			wantRequests: 1,
+			wantError:     "Unable to list role members",
+			wantErrorAlso: []string{"test error 500"},
+			forbidError:   "list role members: list role members: list role members:",
+			wantRequests:  1,
 		},
 		{
 			name: "403 with role absent removes state",
@@ -615,8 +620,9 @@ func TestRoleMemberRead(t *testing.T) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			},
-			wantError:    "Unable to list role member",
-			wantRequests: 2,
+			wantError:     "Unable to list role members",
+			wantErrorAlso: []string{"test error 403"},
+			wantRequests:  2,
 			check: func(t *testing.T, reqs []roleMemberTestRequest) {
 				roleMemberTestCheckMetadataRequest(t, reqs)
 			},
@@ -640,8 +646,9 @@ func TestRoleMemberRead(t *testing.T) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			},
-			wantError:    "Unable to confirm role deletion",
-			wantRequests: 2,
+			wantError:     "Unable to confirm role deletion",
+			wantErrorAlso: []string{"test error 403", "test error 500", "role existence check failed"},
+			wantRequests:  2,
 			check: func(t *testing.T, reqs []roleMemberTestRequest) {
 				roleMemberTestCheckMetadataRequest(t, reqs)
 			},
@@ -673,8 +680,17 @@ func TestRoleMemberRead(t *testing.T) {
 				if !resp.Diagnostics.HasError() {
 					t.Fatalf("want error containing %q, got none", tc.wantError)
 				}
-				if got := fmt.Sprint(resp.Diagnostics); !strings.Contains(got, tc.wantError) {
+				got := fmt.Sprint(resp.Diagnostics)
+				if !strings.Contains(got, tc.wantError) {
 					t.Errorf("diagnostics %q lack %q", got, tc.wantError)
+				}
+				for _, want := range tc.wantErrorAlso {
+					if !strings.Contains(got, want) {
+						t.Errorf("diagnostics %q lack %q", got, want)
+					}
+				}
+				if tc.forbidError != "" && strings.Contains(got, tc.forbidError) {
+					t.Errorf("diagnostics %q contain forbidden %q", got, tc.forbidError)
 				}
 			}
 			if !resp.State.Raw.IsNull() {
@@ -699,12 +715,13 @@ func TestRoleMemberDelete(t *testing.T) {
 	stateID := buildRoleMemberID(roleMemberTestProject, roleMemberTestRole, memberType, memberID)
 
 	for _, tc := range []struct {
-		name         string
-		handle       func(t *testing.T, w http.ResponseWriter, req roleMemberTestRequest)
-		wantRemoved  bool
-		wantError    string
-		wantRequests int
-		check        func(t *testing.T, reqs []roleMemberTestRequest)
+		name          string
+		handle        func(t *testing.T, w http.ResponseWriter, req roleMemberTestRequest)
+		wantRemoved   bool
+		wantError     string
+		wantErrorAlso []string
+		wantRequests  int
+		check         func(t *testing.T, reqs []roleMemberTestRequest)
 	}{
 		{
 			name: "204 removes state",
@@ -778,8 +795,9 @@ func TestRoleMemberDelete(t *testing.T) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			},
-			wantError:    "Unable to remove role member",
-			wantRequests: 2,
+			wantError:     "Unable to remove role member",
+			wantErrorAlso: []string{"test error 403"},
+			wantRequests:  2,
 			check: func(t *testing.T, reqs []roleMemberTestRequest) {
 				roleMemberTestCheckMetadataRequest(t, reqs)
 			},
@@ -803,8 +821,9 @@ func TestRoleMemberDelete(t *testing.T) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			},
-			wantError:    "Unable to confirm role deletion",
-			wantRequests: 2,
+			wantError:     "Unable to confirm role deletion",
+			wantErrorAlso: []string{"test error 403", "test error 500", "role existence check failed"},
+			wantRequests:  2,
 			check: func(t *testing.T, reqs []roleMemberTestRequest) {
 				roleMemberTestCheckMetadataRequest(t, reqs)
 			},
@@ -820,8 +839,9 @@ func TestRoleMemberDelete(t *testing.T) {
 				}
 				roleMemberTestWriteError(w, http.StatusInternalServerError)
 			},
-			wantError:    "Unable to remove role member",
-			wantRequests: 1,
+			wantError:     "Unable to remove role member",
+			wantErrorAlso: []string{"test error 500"},
+			wantRequests:  1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -850,8 +870,14 @@ func TestRoleMemberDelete(t *testing.T) {
 				if !resp.Diagnostics.HasError() {
 					t.Fatalf("want error containing %q, got none", tc.wantError)
 				}
-				if got := fmt.Sprint(resp.Diagnostics); !strings.Contains(got, tc.wantError) {
+				got := fmt.Sprint(resp.Diagnostics)
+				if !strings.Contains(got, tc.wantError) {
 					t.Errorf("diagnostics %q lack %q", got, tc.wantError)
+				}
+				for _, want := range tc.wantErrorAlso {
+					if !strings.Contains(got, want) {
+						t.Errorf("diagnostics %q lack %q", got, want)
+					}
 				}
 			}
 		})
@@ -1084,7 +1110,7 @@ func roleMemberTestCheckAPIError(t *testing.T, diags diag.Diagnostics, op, roleI
 		t.Fatal("want an API error, got none")
 	}
 	wantSummary := "Lakekeeper API error occurred"
-	wantDetail := fmt.Sprintf("Unable to %s role member for role %s in project %s,", op, roleID, projectID)
+	wantDetail := fmt.Sprintf("Unable to %s for role %s in project %s,", op, roleID, projectID)
 	for _, d := range diags.Errors() {
 		if d.Summary() == wantSummary && strings.Contains(d.Detail(), wantDetail) {
 			return
