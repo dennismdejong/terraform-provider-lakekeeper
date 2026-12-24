@@ -302,6 +302,32 @@ func taskDetailsFromSDK(info *managementv1.GetTaskDetailsResponse) *TaskDetails 
 	}
 }
 
+// followTaskPages follows a task listing until a page returns no items.
+// Lakekeeper's task listings may return a trailing empty page whose
+// next-page-token repeats the previous page's token, so that page ends the
+// listing instead of being a repeated-token error. A repeated token with items
+// still fails, since it would never make progress.
+func followTaskPages[T any](op string, fetch func(token string) (items []T, next string, err error)) ([]T, error) {
+	all := []T{}
+	seen := map[string]bool{}
+	token := ""
+	for {
+		items, next, err := fetch(token)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if len(items) == 0 || next == "" {
+			return all, nil
+		}
+		if seen[next] {
+			return nil, &Error{err: fmt.Errorf("%s: repeated page token", op)}
+		}
+		seen[next] = true
+		token = next
+	}
+}
+
 // ListWarehouseTasks returns every task of a warehouse that matches filter,
 // following next-page-token to the end.
 func (c *Client) ListWarehouseTasks(ctx context.Context, warehouseID string, filter TaskListFilter) ([]WarehouseTask, error) {
@@ -309,7 +335,7 @@ func (c *Client) ListWarehouseTasks(ctx context.Context, warehouseID string, fil
 	if err != nil {
 		return nil, err
 	}
-	return followPages("list warehouse tasks", func(token string) ([]WarehouseTask, string, error) {
+	return followTaskPages("list warehouse tasks", func(token string) ([]WarehouseTask, string, error) {
 		req := newListTasksRequest(filter, entities, token)
 		page, resp, err := c.sdk.TasksAPI.ListTasks(ctx, warehouseID).ListTasksRequest(*req).Execute()
 		if err != nil {
@@ -327,7 +353,7 @@ func (c *Client) ListWarehouseTasks(ctx context.Context, warehouseID string, fil
 // following next-page-token to the end. Entity filters do not apply to
 // project-level tasks and are ignored.
 func (c *Client) ListProjectTasks(ctx context.Context, projectID string, filter TaskListFilter) ([]ProjectTask, error) {
-	return followPages("list project tasks", func(token string) ([]ProjectTask, string, error) {
+	return followTaskPages("list project tasks", func(token string) ([]ProjectTask, string, error) {
 		req := newListProjectTasksRequest(filter, token)
 		page, resp, err := c.sdk.TasksAPI.ListProjectTasks(ctx).
 			XProjectId(projectID).

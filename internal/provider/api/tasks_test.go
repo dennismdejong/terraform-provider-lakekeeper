@@ -323,3 +323,63 @@ func TestGetTaskDetailsOptions(t *testing.T) {
 		t.Errorf("project attempts = %+v", project.Attempts)
 	}
 }
+
+// Lakekeeper's task listings can return a trailing empty page whose
+// next-page-token repeats the previous page's token. The listing ends there.
+func TestListWarehouseTasksStopsOnEmptyPage(t *testing.T) {
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"tabular_purge","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1","warehouse-id":"w1"}],"next-page-token":"same"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"tasks":[],"next-page-token":"same"}`))
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tasks, err := c.ListWarehouseTasks(t.Context(), "w1", TaskListFilter{})
+	if err != nil {
+		t.Fatalf("ListWarehouseTasks = %v, want the listing to end on the empty page", err)
+	}
+	if len(tasks) != 1 || tasks[0].TaskID != "task1" {
+		t.Errorf("tasks = %+v, want task1", tasks)
+	}
+	if calls != 2 {
+		t.Errorf("requests = %d, want 2", calls)
+	}
+}
+
+func TestListProjectTasksStopsOnEmptyPage(t *testing.T) {
+	calls := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		if calls == 1 {
+			_, _ = w.Write([]byte(`{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1"}],"next-page-token":"same"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"tasks":[],"next-page-token":"same"}`))
+	}))
+	defer s.Close()
+	c, err := NewStaticTokenClient(t.Context(), s.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tasks, err := c.ListProjectTasks(t.Context(), "p1", TaskListFilter{})
+	if err != nil {
+		t.Fatalf("ListProjectTasks = %v, want the listing to end on the empty page", err)
+	}
+	if len(tasks) != 1 || tasks[0].TaskID != "task1" {
+		t.Errorf("tasks = %+v, want task1", tasks)
+	}
+	if calls != 2 {
+		t.Errorf("requests = %d, want 2", calls)
+	}
+}
