@@ -55,6 +55,11 @@ var wireRoutes = map[string]string{
 	"GET /management/v1/warehouse/w1/task-queue/tabular_purge/config": `{"max-seconds-since-last-heartbeat":60,"queue-config":{"queue-name":"tabular_purge"}}`,
 	"GET /management/v1/project/task-queue/task_log_cleanup/config":   `{"max-seconds-since-last-heartbeat":60,"queue-config":{"cleanup-period":"P1D","retention-period":"P90D"}}`,
 
+	"POST /management/v1/warehouse/w1/task/list":       `{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","entity":{"type":"table","table-id":"t1"},"entity-name":["ns","tbl"],"last-heartbeat-at":"2026-01-02T03:04:10Z","parent-task-id":"parent","picked-up-at":"2026-01-02T03:04:06Z","progress":0.5,"project-id":"p1","queue-name":"tabular_purge","resource-demand":2,"scheduled-for":"2026-01-02T03:04:05Z","status":"RUNNING","task-id":"task1","updated-at":"2026-01-02T03:04:06Z","warehouse-id":"w1"}],"next-page-token":null}`,
+	"GET /management/v1/warehouse/w1/task/by-id/task1": `{"attempt":1,"created-at":"2026-01-02T03:04:05Z","entity":{"type":"table","table-id":"t1"},"entity-name":["ns","tbl"],"last-heartbeat-at":"2026-01-02T03:04:10Z","parent-task-id":"parent","picked-up-at":"2026-01-02T03:04:06Z","progress":0.5,"project-id":"p1","queue-name":"tabular_purge","resource-demand":2,"scheduled-for":"2026-01-02T03:04:05Z","status":"RUNNING","task-id":"task1","updated-at":"2026-01-02T03:04:06Z","warehouse-id":"w1","attempts":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","duration":"PT1S","execution-details":{"step":"a"},"message":"ok","progress":0.5,"resource-demand":2,"scheduled-for":"2026-01-02T03:04:05Z","started-at":"2026-01-02T03:04:06Z","status":"SUCCESS"}],"execution-details":{"step":"a"},"message":"ok","task-data":{"table-id":"t1"}}`,
+	"POST /management/v1/project/task/list":            `{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0.1,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SUCCESS","task-id":"pt1"}],"next-page-token":null}`,
+	"GET /management/v1/project/task/by-id/task1":      `{"attempt":0,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1","attempts":[],"task-data":{}}`,
+
 	"GET /management/v1/warehouse/w1/table/t1/protection":               `{"protected":true}`,
 	"POST /management/v1/warehouse/w1/table/t1/protection":              `{"protected":false}`,
 	"GET /management/v1/warehouse/w1/view/v1/protection":                `{"protected":true}`,
@@ -314,6 +319,23 @@ func TestWire(t *testing.T) {
 	step("SetTaskLogCleanupConfig minimal", func() (any, error) {
 		return none(c.SetTaskLogCleanupConfig(ctx, "p1", TaskLogCleanupConfig{}))
 	})
+
+	step("ListWarehouseTasks", func() (any, error) {
+		return c.ListWarehouseTasks(ctx, "w1", TaskListFilter{
+			Status:       []string{TaskStatusRunning},
+			QueueNames:   []string{QueueTabularPurge},
+			ParentTaskID: new("parent"),
+			Entities:     []TaskEntity{{Type: TaskEntityTypeTable, ID: "t1"}},
+		})
+	})
+	step("GetWarehouseTaskDetails", func() (any, error) { return c.GetWarehouseTaskDetails(ctx, "w1", "task1", 3) })
+	step("ListProjectTasks", func() (any, error) {
+		return c.ListProjectTasks(ctx, "p1", TaskListFilter{
+			Status:     []string{TaskStatusSuccess},
+			QueueNames: []string{QueueTaskLogCleanup},
+		})
+	})
+	step("GetProjectTaskDetails", func() (any, error) { return c.GetProjectTaskDetails(ctx, "p1", "task1", 0) })
 
 	golden := filepath.Join("testdata", "wire.golden")
 	if *updateGolden {

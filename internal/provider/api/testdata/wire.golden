@@ -416,3 +416,21 @@
 > POST /management/v1/project/task-queue/task_log_cleanup/config [x-project-id: p1]
   {"queue-config":{}}
 
+## ListWarehouseTasks
+> POST /management/v1/warehouse/w1/task/list
+  {"entities":[{"table-id":"t1","type":"table"}],"parent-task-id":"parent","queue-name":["tabular_purge"],"status":["RUNNING"]}
+< []api.WarehouseTask [{"TaskID":"task1","Status":"RUNNING","QueueName":"tabular_purge","ProjectID":"p1","WarehouseID":"w1","Attempt":1,"Progress":0.5,"ScheduledFor":"2026-01-02T03:04:05Z","CreatedAt":"2026-01-02T03:04:05Z","UpdatedAt":"2026-01-02T03:04:06Z","LastHeartbeatAt":"2026-01-02T03:04:10Z","PickedUpAt":"2026-01-02T03:04:06Z","ParentTaskID":"parent","Entity":{"Type":"table","ID":"t1"},"EntityName":["ns","tbl"],"ResourceDemand":2}]
+
+## GetWarehouseTaskDetails
+> GET /management/v1/warehouse/w1/task/by-id/task1?numAttempts=3
+< *api.TaskDetails {"TaskID":"task1","Status":"RUNNING","QueueName":"tabular_purge","ProjectID":"p1","WarehouseID":"w1","Attempt":1,"Progress":0.5,"ScheduledFor":"2026-01-02T03:04:05Z","CreatedAt":"2026-01-02T03:04:05Z","UpdatedAt":"2026-01-02T03:04:06Z","LastHeartbeatAt":"2026-01-02T03:04:10Z","PickedUpAt":"2026-01-02T03:04:06Z","ParentTaskID":"parent","Entity":{"Type":"table","ID":"t1"},"EntityName":["ns","tbl"],"ResourceDemand":2,"Attempts":[{"Attempt":1,"CreatedAt":"2026-01-02T03:04:05Z","Duration":"PT1S","ExecutionDetails":{"step":"a"},"Message":"ok","Progress":0.5,"ResourceDemand":2,"ScheduledFor":"2026-01-02T03:04:05Z","StartedAt":"2026-01-02T03:04:06Z","Status":"SUCCESS"}],"ExecutionDetails":{"step":"a"},"Message":"ok","TaskData":{"table-id":"t1"}}
+
+## ListProjectTasks
+> POST /management/v1/project/task/list [x-project-id: p1]
+  {"queue-name":["task_log_cleanup"],"status":["SUCCESS"]}
+< []api.ProjectTask [{"TaskID":"pt1","Status":"SUCCESS","QueueName":"task_log_cleanup","ProjectID":"p1","Attempt":1,"Progress":0.1,"ScheduledFor":"2026-01-02T03:04:05Z","CreatedAt":"2026-01-02T03:04:05Z","UpdatedAt":null,"LastHeartbeatAt":null,"PickedUpAt":null,"ParentTaskID":null,"ResourceDemand":null}]
+
+## GetProjectTaskDetails
+> GET /management/v1/project/task/by-id/task1?numAttempts=5 [x-project-id: p1]
+< *api.TaskDetails {"TaskID":"task1","Status":"SCHEDULED","QueueName":"task_log_cleanup","ProjectID":"p1","WarehouseID":"","Attempt":0,"Progress":0,"ScheduledFor":"2026-01-02T03:04:05Z","CreatedAt":"2026-01-02T03:04:05Z","UpdatedAt":null,"LastHeartbeatAt":null,"PickedUpAt":null,"ParentTaskID":null,"Entity":null,"EntityName":null,"ResourceDemand":null,"Attempts":[],"ExecutionDetails":null,"Message":null,"TaskData":{}}
+
