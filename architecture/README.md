@@ -39,9 +39,9 @@ If you rendered with the Archify skill instead, into `.archify/<type>-<slug>-<YY
   <img alt="System context: Terraform CLI, the provider, the API client layer, the Lakekeeper Go SDK, the Lakekeeper server and the OIDC identity provider" src="system-context-light.svg">
 </picture>
 
-Terraform runs the provider as a plugin. The provider's resources and data sources call the API client layer (`internal/provider/api`), the only package that imports the Lakekeeper Go SDK; a `depguard` rule in `.golangci.yml` enforces this. The SDK sends HTTPS requests to the Lakekeeper server's REST API. It authenticates each request with a token that it fetches from the OIDC identity provider using the client credentials grant.
+Terraform runs the provider as a plugin. The provider's resources and data sources call the API client layer (`internal/provider/api`), the only package that imports the Lakekeeper Go SDK; a `depguard` rule in `.golangci.yml` enforces this. The SDK sends HTTPS requests to the Lakekeeper server's REST API. It authenticates each request with a bearer token: by default the SDK fetches it from the OIDC identity provider using the client credentials grant, and the provider can also send a static token or a Kubernetes service account token.
 
-The provider configuration (`endpoint`, `auth_url`, `client_id`, `client_secret`, `scopes`, `cacert_file`, `insecure`) is read once in `Configure`, which builds one `*api.Client` for every resource and data source.
+The provider configuration (`endpoint`, `auth_url`, `client_id`, `client_secret`, `scopes`, `auth_method`, `token`, `k8s_service_account_token_path`, `cacert_file`, `insecure`) is read once in `Configure`, which builds one `*api.Client` for every resource and data source.
 
 Explorable version: [`system-context.html`](system-context.html) (open locally).
 
@@ -69,7 +69,7 @@ Explorable version: [`domain-model.html`](domain-model.html) (open locally).
   <img alt="Apply sequence: Terraform configures the provider, which sets up TLS and the OIDC token source, then a resource's create and read go through the API client layer and the Lakekeeper Go SDK to the Lakekeeper server and back into Terraform state" src="apply-sequence-light.svg">
 </picture>
 
-Terraform first sends the provider configuration to `Configure` (`internal/provider/provider.go`). It builds one `*api.Client` through `Config.NewLakekeeperClient` (`internal/provider/api/config.go`), which sets up TLS (`cacert_file`, `insecure`) and the OAuth 2.0 client credentials token source for `auth_url`, before any resource runs. The SDK fetches the access token on its first request: with `initial_bootstrap` on (the default) that is the server info check in `Configure`. The token request has its own 2-second timeout and does not use the TLS settings, so look here when authentication fails.
+Terraform first sends the provider configuration to `Configure` (`internal/provider/provider.go`). It builds one `*api.Client` through `Config.NewLakekeeperClient` (`internal/provider/api/config.go`), which sets up TLS (`cacert_file`, `insecure`) and the auth source selected by `auth_method` (OIDC client credentials for `auth_url` by default, a static token, or a Kubernetes service account token), before any resource runs. With OIDC, the SDK fetches the access token on its first request: with `initial_bootstrap` on (the default) that is the server info check in `Configure`. The token request has its own 2-second timeout and does not use the TLS settings, so look here when authentication fails.
 
 A resource's `Create` and `Read` (here `lakekeeper_role`) call one API client method each. The SDK sends the HTTPS request with the bearer token and retries 429 and 5xx responses. The API client layer wraps errors in `*api.Error` with the HTTP status, and the resource writes the result to Terraform state or reports an error diagnostic.
 
@@ -139,10 +139,10 @@ The diagrams use these terms exactly. Each subsection lists the terms a diagram 
 
 - **Server**: one Lakekeeper installation, reached through its REST API at the provider's `endpoint`.
 - **Provider**: this Terraform provider. Terraform runs it as a plugin process.
-- **Provider configuration**: the `provider "lakekeeper"` block (`endpoint`, `auth_url`, `client_id`, `client_secret`, `scopes`, `cacert_file`, `insecure`, `initial_bootstrap`), or the `LAKEKEEPER_*` environment variables for unset values. `Configure` reads it once per run.
+- **Provider configuration**: the `provider "lakekeeper"` block (`endpoint`, `auth_url`, `client_id`, `client_secret`, `scopes`, `auth_method`, `token`, `k8s_service_account_token_path`, `cacert_file`, `insecure`, `initial_bootstrap`), or the `LAKEKEEPER_*` environment variables for unset values. `Configure` reads it once per run.
 - **API client layer**: the `internal/provider/api` package. It wraps the Lakekeeper Go SDK and gives resources and data sources SDK-neutral types.
 - **Lakekeeper Go SDK**: the Go client library for the Lakekeeper REST API ([`go-lakekeeper`](https://github.com/lakekeeper/go-lakekeeper)).
-- **OIDC identity provider**: the OpenID Connect server that issues the provider's access tokens, for example Keycloak. The provider authenticates with the OAuth 2.0 client credentials grant at `auth_url`.
+- **OIDC identity provider**: the OpenID Connect server that issues the provider's access tokens, for example Keycloak. With the default `auth_method = "oidc"` the provider authenticates with the OAuth 2.0 client credentials grant at `auth_url`; the `token` and `kubernetes` methods send a bearer token directly instead.
 
 ### Domain model terms
 
@@ -163,7 +163,7 @@ The diagrams use these terms exactly. Each subsection lists the terms a diagram 
 
 - **Resource**: a Terraform resource type such as `lakekeeper_role`. Its `Create`, `Read`, `Update` and `Delete` each call the API client layer.
 - **Terraform state**: Terraform's record of each resource's attributes. A resource writes the server's values into it after every create, read and update.
-- **Access token**: the bearer token the SDK sends with each request to the server. The identity provider issues it for the client credentials grant; the SDK reuses it until it expires.
+- **Access token**: the bearer token the SDK sends with each request to the server. With OIDC the identity provider issues it for the client credentials grant and the SDK reuses it until it expires; the static token and Kubernetes token are sent as configured.
 - **Bootstrap**: the one-time initialisation of a new server. With `initial_bootstrap` on, the SDK checks the server info while the provider is configured and bootstraps the server if needed.
 
 ### Package layers terms

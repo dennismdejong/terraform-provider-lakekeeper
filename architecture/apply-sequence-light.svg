@@ -1366,7 +1366,7 @@ opened. The complete license is preserved in
           <text x="188.66666666666669" y="190" class="t-muted" font-size="11" text-anchor="middle">configure provider block</text>
         </g>
           <path data-composition-edge-from="terraform" data-composition-edge-to="provider" data-composition-edge-id="m1" data-composition-points="124.5,200;252.83333333333337,200" d="M 124.5 200 L 252.83333333333337 200" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
-        <text x="136.5" y="218" class="t-muted" font-size="7"><tspan x="136.5" dy="0">endpoint, auth_url,</tspan><tspan x="136.5" dy="11">client_id, client_secret,</tspan><tspan x="136.5" dy="11">scopes, cacert_file,</tspan><tspan x="136.5" dy="11">insecure; unset values</tspan><tspan x="136.5" dy="11">fall back to LAKEKEEPER_*</tspan><tspan x="136.5" dy="11">env vars</tspan></text>
+        <text x="136.5" y="218" class="t-muted" font-size="7"><tspan x="136.5" dy="0">endpoint, auth_method,</tspan><tspan x="136.5" dy="11">OIDC fields, token,</tspan><tspan x="136.5" dy="11">k8s_service_account_</tspan><tspan x="136.5" dy="11">token_path, cacert_file,</tspan><tspan x="136.5" dy="11">insecure; unset values</tspan><tspan x="136.5" dy="11">fall back to LAKEKEEPER_*</tspan><tspan x="136.5" dy="11">env vars</tspan></text>
         </g>
 
         <g data-edge-from="provider" data-edge-to="apiclient" data-edge-label="Config.NewLakekeeperClient" data-edge-key="1" data-edge-id="m2">
@@ -1375,7 +1375,7 @@ opened. The complete license is preserved in
           <text x="402.1666666666667" y="282" class="t-edge-security" font-size="11" text-anchor="middle">Config.NewLakekeeperClient</text>
         </g>
           <path data-composition-edge-from="provider" data-composition-edge-to="apiclient" data-composition-edge-id="m2" data-composition-points="266.83333333333337,292;537.5,292" d="M 266.83333333333337 292 L 537.5 292" class="a-security" data-animate="edge" style="--step: 1;" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-security)" marker-end="url(#arrowhead-security)"/>
-        <text x="278.83333333333337" y="310" class="t-muted" font-size="7"><tspan x="278.83333333333337" dy="0">TLS: cacert_file sets the</tspan><tspan x="278.83333333333337" dy="11">trusted CAs, insecure</tspan><tspan x="278.83333333333337" dy="11">skips verification. OIDC:</tspan><tspan x="278.83333333333337" dy="11">client credentials token</tspan><tspan x="278.83333333333337" dy="11">source for auth_url</tspan></text>
+        <text x="278.83333333333337" y="310" class="t-muted" font-size="7"><tspan x="278.83333333333337" dy="0">TLS: cacert_file sets the</tspan><tspan x="278.83333333333337" dy="11">trusted CAs, insecure</tspan><tspan x="278.83333333333337" dy="11">skips verification. Auth</tspan><tspan x="278.83333333333337" dy="11">source: OIDC client</tspan><tspan x="278.83333333333337" dy="11">credentials, static bearer</tspan><tspan x="278.83333333333337" dy="11">token or Kubernetes</tspan><tspan x="278.83333333333337" dy="11">service account token</tspan></text>
         </g>
 
         <g data-edge-from="apiclient" data-edge-to="sdk" data-edge-label="NewAuthSourceClient" data-edge-key="2" data-edge-id="m3">
@@ -1384,16 +1384,16 @@ opened. The complete license is preserved in
           <text x="615.6666666666667" y="374" class="t-muted" font-size="11" text-anchor="middle">NewAuthSourceClient</text>
         </g>
           <path data-composition-edge-from="apiclient" data-composition-edge-to="sdk" data-composition-edge-id="m3" data-composition-points="551.5,384;679.8333333333334,384" d="M 551.5 384 L 679.8333333333334 384" class="a-default" data-animate="edge" style="--step: 2;" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-default)" marker-end="url(#arrowhead)"/>
-        <text x="563.5" y="402" class="t-muted" font-size="7"><tspan x="563.5" dy="0">HTTP client with the TLS</tspan><tspan x="563.5" dy="11">transport, token source,</tspan><tspan x="563.5" dy="11">user agent, bootstrap</tspan><tspan x="563.5" dy="11">option</tspan></text>
+        <text x="563.5" y="402" class="t-muted" font-size="7"><tspan x="563.5" dy="0">TLS transport, auth</tspan><tspan x="563.5" dy="11">source, user agent,</tspan><tspan x="563.5" dy="11">bootstrap option</tspan></text>
         </g>
 
-        <g data-edge-from="sdk" data-edge-to="idp" data-edge-label="client credentials grant" data-edge-key="3" data-edge-id="m4">
+        <g data-edge-from="sdk" data-edge-to="idp" data-edge-label="OIDC client credentials grant" data-edge-key="3" data-edge-id="m4">
         <g>
-          <rect x="672.8" y="436" width="170.39999999999998" height="14" rx="3" class="c-mask"/>
-          <text x="758" y="446" class="t-edge-security" font-size="11" text-anchor="middle">client credentials grant</text>
+          <rect x="656.3" y="436" width="203.39999999999998" height="14" rx="3" class="c-mask"/>
+          <text x="758" y="446" class="t-edge-security" font-size="11" text-anchor="middle">OIDC client credentials grant</text>
         </g>
           <path data-composition-edge-from="sdk" data-composition-edge-to="idp" data-composition-edge-id="m4" data-composition-points="693.8333333333334,456;822.1666666666667,456" d="M 693.8333333333334 456 L 822.1666666666667 456" class="a-security" data-animate="edge" style="--step: 3;" stroke-width="1.4" stroke-linecap="round" marker-start="url(#edge-port-security)" marker-end="url(#arrowhead-security)"/>
-        <text x="705.8333333333334" y="474" class="t-muted" font-size="7"><tspan x="705.8333333333334" dy="0">on the first request; this</tspan><tspan x="705.8333333333334" dy="11">token call has a 2 s</tspan><tspan x="705.8333333333334" dy="11">timeout and does not use</tspan><tspan x="705.8333333333334" dy="11">the TLS settings</tspan></text>
+        <text x="705.8333333333334" y="474" class="t-muted" font-size="7"><tspan x="705.8333333333334" dy="0">only with auth_method</tspan><tspan x="705.8333333333334" dy="11">oidc, on the first</tspan><tspan x="705.8333333333334" dy="11">request; this token call</tspan><tspan x="705.8333333333334" dy="11">has a 2 s timeout and does</tspan><tspan x="705.8333333333334" dy="11">not use the TLS settings</tspan></text>
         </g>
 
         <g data-edge-from="idp" data-edge-to="sdk" data-edge-label="access token" data-edge-key="4" data-edge-id="m5">
@@ -1470,7 +1470,7 @@ opened. The complete license is preserved in
           <text x="829.1666666666667" y="988" class="t-edge-emphasis" font-size="11" text-anchor="middle">HTTPS POST, Bearer token</text>
         </g>
           <path data-composition-edge-from="sdk" data-composition-edge-to="lakekeeper" data-composition-edge-id="m13" data-composition-points="693.8333333333334,998;964.5,998" d="M 693.8333333333334 998 L 964.5 998" class="a-emphasis" data-animate="edge" style="--step: 12;" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/>
-        <text x="705.8333333333334" y="1016" class="t-muted" font-size="7"><tspan x="705.8333333333334" dy="0">token reused until it</tspan><tspan x="705.8333333333334" dy="11">expires, then fetched</tspan><tspan x="705.8333333333334" dy="11">again from the identity</tspan><tspan x="705.8333333333334" dy="11">provider; 429 and 5xx are</tspan><tspan x="705.8333333333334" dy="11">retried</tspan></text>
+        <text x="705.8333333333334" y="1016" class="t-muted" font-size="7"><tspan x="705.8333333333334" dy="0">bearer token from the</tspan><tspan x="705.8333333333334" dy="11">selected auth source; 429</tspan><tspan x="705.8333333333334" dy="11">and 5xx are retried</tspan></text>
         </g>
 
         <g data-edge-from="lakekeeper" data-edge-to="sdk" data-edge-label="role JSON or error" data-edge-key="13" data-edge-id="m14">

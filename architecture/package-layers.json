@@ -3,14 +3,14 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Package layers: terraform-provider-lakekeeper",
-    "output": ".archify/architecture-package-layers-20261224-084834/package-layers.html",
+    "output": ".archify/architecture-package-layers-20261224-094020/package-layers.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "f5765b4f0ed9ad7e0372d17d54324b01e302dd74"
+      "revision": "538f2d57d2099997f82e8aa44bf5e31008c877a5"
     }
   },
   "components": [
@@ -34,8 +34,8 @@
       "pos": [330, 40],
       "size": [170, 64],
       "sources": [
-        { "path": "internal/provider/provider.go", "line": 207, "end_line": 221, "label": "Configure hands the client on" },
-        { "path": "internal/provider/provider.go", "line": 224, "end_line": 230, "label": "Resources() / DataSources()" }
+        { "path": "internal/provider/provider.go", "line": 221, "end_line": 229, "label": "Configure hands the client on" },
+        { "path": "internal/provider/provider.go", "line": 324, "end_line": 330, "label": "Resources() / DataSources()" }
       ]
     },
     {
@@ -102,8 +102,8 @@
       "size": [190, 64],
       "sources": [
         { "path": "internal/provider/api/client.go", "line": 1, "end_line": 36, "label": "only package that imports the SDK" },
-        { "path": "internal/provider/api/management.go", "line": 70, "end_line": 77, "label": "a method wraps one SDK call" },
-        { "path": "internal/provider/api/config.go", "line": 37, "end_line": 37, "label": "Config.NewLakekeeperClient" }
+        { "path": "internal/provider/api/management.go", "line": 71, "end_line": 77, "label": "a method wraps one SDK call" },
+        { "path": "internal/provider/api/config.go", "line": 56, "end_line": 56, "label": "Config.NewLakekeeperClient" }
       ]
     },
     {
