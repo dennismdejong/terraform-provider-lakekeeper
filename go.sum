@@ -342,8 +342,8 @@ github.com/godoc-lint/godoc-lint v0.11.4 h1:N9zUYVJ/OkznBbrBsU/zODvua64EUplMBLQW
 github.com/godoc-lint/godoc-lint v0.11.4/go.mod h1:7usTXoxS0QYIi5usTSCPwR0w/6xLjcz450shXjLn3t4=
 github.com/gofrs/flock v0.13.2 h1:9o62TArG4T0f8L46kSf8sLtNUGvJEfiCK9md7/ilko0=
 github.com/gofrs/flock v0.13.2/go.mod h1:OEjpF6MC2Plt1fLXTTgXwnZohWbs/Alxf2i1qTne/Vg=
-github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
-github.com/golang-jwt/jwt/v5 v5.3.1/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
+github.com/golang-jwt/jwt/v5 v5.4.0 h1:jJN4zDEjOuLrf58D7fEGYMrWDiGczMt+IavHmCc8lvM=
+github.com/golang-jwt/jwt/v5 v5.4.0/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 h1:f+oWsMOmNPc8JmEHVZIycC7hBoQxHH9pNKQORJNozsQ=
 github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8/go.mod h1:wcDNUvekVysuuOpQKo3191zZyTpiI6se1N1ULghS0sw=
 github.com/golang/protobuf v1.1.0/go.mod h1:6lQm79b+lXiMfvg/cZm0SGofjICqVBUtrP5yJMmIC1U=
@@ -523,8 +523,8 @@ github.com/kunwardeep/paralleltest v1.0.16 h1:I0gQkLNgfigjpxWAGhx7PYj3VpswzfGrSV
 github.com/kunwardeep/paralleltest v1.0.16/go.mod h1:di4moFqtfz3ToSKxhNjhOZL+696QtJGCFe132CbBLGk=
 github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
-github.com/lakekeeper/go-lakekeeper v0.1.1-0.20261211101656-0356f14cf3bf h1:CMJG9KHHFuFxR3WTyBetFH6zc7RhjY9nSosgDz3ZnxE=
-github.com/lakekeeper/go-lakekeeper v0.1.1-0.20261211101656-0356f14cf3bf/go.mod h1:XGED6BlGDtB/iZPCEl8wCKnPqkAwSAwIlpqJxjw7mbA=
+github.com/lakekeeper/go-lakekeeper v0.1.1-0.20261217071239-66a521d4484d h1:vn0hzdFHKfiZbBrgRoGtbc2k3UH3M4NaHKHgWjE8jF8=
+github.com/lakekeeper/go-lakekeeper v0.1.1-0.20261217071239-66a521d4484d/go.mod h1:WR+HUpIa6MmUee1q8DYDKu3J50jLBPCbWRg/l/QEQ88=
 github.com/lasiar/canonicalheader v1.1.3 h1:tudoze7mOphXD4tg2v5jz8WYhtAbJQBWXDbqINr7QxM=
 github.com/lasiar/canonicalheader v1.1.3/go.mod h1:hDysfMqvBO2fwMVybNMukAEJ9ZpGkzi1ohixp0BAvpw=
 github.com/ldez/exptostd v0.4.5 h1:kv2ZGUVI6VwRfp/+bcQ6Nbx0ghFWcGIKInkG/oFn1aQ=

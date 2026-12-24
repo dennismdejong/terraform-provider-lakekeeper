@@ -41,7 +41,7 @@ services:
   # S3-compatible object storage for the acceptance tests. Warehouses in the
   # tests use http://objectstore:9000 as their endpoint.
   objectstore:
-    image: docker.io/rustfs/rustfs:1.0.7
+    image: docker.io/rustfs/rustfs:1.1.0
     command: ["/data"]
     environment:
       - RUSTFS_ACCESS_KEY=testacc-access-key
@@ -166,7 +166,7 @@ services:
       retries: 3
   
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.4
     environment:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin
       - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
