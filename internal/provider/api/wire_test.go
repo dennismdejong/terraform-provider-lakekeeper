@@ -60,6 +60,9 @@ var wireRoutes = map[string]string{
 	"POST /management/v1/project/task/list":            `{"tasks":[{"attempt":1,"created-at":"2026-01-02T03:04:05Z","progress":0.1,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SUCCESS","task-id":"pt1"}],"next-page-token":null}`,
 	"GET /management/v1/project/task/by-id/task1":      `{"attempt":0,"created-at":"2026-01-02T03:04:05Z","progress":0,"project-id":"p1","queue-name":"task_log_cleanup","scheduled-for":"2026-01-02T03:04:05Z","status":"SCHEDULED","task-id":"task1","attempts":[],"task-data":{}}`,
 
+	"GET /management/v1/warehouse/w1/statistics":       `{"next-page-token":null,"stats":[{"number-of-tables":2,"number-of-views":1,"timestamp":"2026-01-02T04:00:00Z","updated-at":"2026-01-02T03:04:05Z"}],"warehouse-ident":"wh"}`,
+	"GET /management/v1/warehouse/w1/deleted-tabulars": `{"next-page-token":null,"tabulars":[{"created-at":"2026-01-02T03:04:05Z","deleted-at":"2026-01-02T03:05:05Z","expiration-date":"2026-01-02T04:05:05Z","id":"t1","name":"tbl","namespace":["ns"],"typ":"table","warehouse-id":"w1"}]}`,
+
 	"GET /management/v1/warehouse/w1/table/t1/protection":               `{"protected":true}`,
 	"POST /management/v1/warehouse/w1/table/t1/protection":              `{"protected":false}`,
 	"GET /management/v1/warehouse/w1/view/v1/protection":                `{"protected":true}`,
@@ -336,6 +339,10 @@ func TestWire(t *testing.T) {
 		})
 	})
 	step("GetProjectTaskDetails", func() (any, error) { return c.GetProjectTaskDetails(ctx, "p1", "task1", 0) })
+
+	step("GetWarehouseStatistics", func() (any, error) { return c.GetWarehouseStatistics(ctx, "w1") })
+	step("ListDeletedTabulars", func() (any, error) { return c.ListDeletedTabulars(ctx, "w1", "n1") })
+	step("ListDeletedTabulars no namespace", func() (any, error) { return c.ListDeletedTabulars(ctx, "w1", "") })
 
 	golden := filepath.Join("testdata", "wire.golden")
 	if *updateGolden {

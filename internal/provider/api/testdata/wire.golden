@@ -434,3 +434,15 @@
 > GET /management/v1/project/task/by-id/task1?numAttempts=5 [x-project-id: p1]
 < *api.TaskDetails {"TaskID":"task1","Status":"SCHEDULED","QueueName":"task_log_cleanup","ProjectID":"p1","WarehouseID":"","Attempt":0,"Progress":0,"ScheduledFor":"2026-01-02T03:04:05Z","CreatedAt":"2026-01-02T03:04:05Z","UpdatedAt":null,"LastHeartbeatAt":null,"PickedUpAt":null,"ParentTaskID":null,"Entity":null,"EntityName":null,"ResourceDemand":null,"Attempts":[],"ExecutionDetails":null,"Message":null,"TaskData":{}}
 
+## GetWarehouseStatistics
+> GET /management/v1/warehouse/w1/statistics
+< *api.WarehouseStatistics {"WarehouseIdent":"wh","Stats":[{"NumberOfTables":2,"NumberOfViews":1,"Timestamp":"2026-01-02T04:00:00Z","UpdatedAt":"2026-01-02T03:04:05Z"}]}
+
+## ListDeletedTabulars
+> GET /management/v1/warehouse/w1/deleted-tabulars?namespaceId=n1
+< []api.DeletedTabular [{"ID":"t1","Name":"tbl","Namespace":["ns"],"Type":"table","WarehouseID":"w1","CreatedAt":"2026-01-02T03:04:05Z","DeletedAt":"2026-01-02T03:05:05Z","ExpirationDate":"2026-01-02T04:05:05Z"}]
+
+## ListDeletedTabulars no namespace
+> GET /management/v1/warehouse/w1/deleted-tabulars
+< []api.DeletedTabular [{"ID":"t1","Name":"tbl","Namespace":["ns"],"Type":"table","WarehouseID":"w1","CreatedAt":"2026-01-02T03:04:05Z","DeletedAt":"2026-01-02T03:05:05Z","ExpirationDate":"2026-01-02T04:05:05Z"}]
+
