@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/testutil"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -253,9 +254,9 @@ func TestAccLakekeeperRole_projectChangeReplaces(t *testing.T) {
 	})
 }
 
-// Managing source_system: create sends the pair, a matching block after import
-// applies without an API write, a differing block updates in place, and
-// removing the block stops management without resetting the server values.
+// Managing source_system: create sends the pair, a differing block updates in
+// place, and removing the block stops management without resetting the server
+// values.
 func TestAccLakekeeperRole_sourceSystem(t *testing.T) {
 	rName := acctest.RandomWithPrefix("role")
 	project := testutil.CreateProject(t)
@@ -301,33 +302,12 @@ func TestAccLakekeeperRole_sourceSystem(t *testing.T) {
 					resource.TestCheckResourceAttrSet("lakekeeper_role.foo", "role_id"),
 				),
 			},
-			// Import fills computed metadata and leaves source_system null;
-			// persisting the imported state carries that null block into the
-			// next step.
+			// Import fills computed metadata and leaves source_system null.
 			{
 				ResourceName:            "lakekeeper_role.foo",
 				ImportState:             true,
-				ImportStatePersist:      true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"source_system"},
-			},
-			// Re-applying the matching block after import restores the block
-			// in state without changing the server's source system (no PUT,
-			// so no error even on a role the server would refuse to change).
-			{
-				Config: config(source1, true),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("lakekeeper_role.foo", plancheck.ResourceActionUpdate),
-					},
-				},
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", "lakekeeper"),
-					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", source1),
-					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source1),
-					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.provider_id", "lakekeeper"),
-					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.source_id", source1),
-				),
 			},
 			// A differing block updates the server source system in place.
 			{
@@ -360,6 +340,83 @@ func TestAccLakekeeperRole_sourceSystem(t *testing.T) {
 					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", "lakekeeper~"+source2),
 					resource.TestCheckResourceAttr("lakekeeper_role.foo", "name", rName),
 					resource.TestCheckResourceAttr("lakekeeper_role.foo", "project_id", project.ID),
+				),
+			},
+		},
+	})
+}
+
+// A matching source_system block added after import applies without an API
+// write, even though import leaves the block null.
+func TestAccLakekeeperRole_sourceSystemAfterImport(t *testing.T) {
+	project := testutil.CreateProject(t)
+
+	role, err := testutil.TestLakekeeperClient.CreateRole(t.Context(), project.ID, api.RoleRequest{
+		Name: acctest.RandomWithPrefix("role"),
+	})
+	if err != nil {
+		t.Fatalf("could not create test role: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := testutil.TestLakekeeperClient.DeleteRole(context.Background(), project.ID, role.ID); err != nil && !api.IsNotFound(err) {
+			t.Fatalf("could not cleanup test role: %v", err)
+		}
+	})
+
+	config := fmt.Sprintf(`
+	resource "lakekeeper_role" "foo" {
+	  name = %q
+	  project_id = %q
+	  source_system = {
+	    provider_id = %q
+	    source_id = %q
+	  }
+	}
+	`, role.Name, role.ProjectID, role.ProviderID, role.SourceID)
+
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckLakekeeperRoleDestroy,
+		Steps: []resource.TestStep{
+			// Import the pre-existing role. Import leaves source_system null,
+			// so the persisted state lacks the block.
+			{
+				Config:             config,
+				ResourceName:       "lakekeeper_role.foo",
+				ImportState:        true,
+				ImportStateId:      role.ProjectID + "/" + role.ID,
+				ImportStatePersist: true,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d states, want 1", len(states))
+					}
+					attrs := states[0].Attributes
+					if attrs["provider_id"] != role.ProviderID || attrs["source_id"] != role.SourceID || attrs["ident"] != role.Ident {
+						return fmt.Errorf("imported metadata provider_id=%q source_id=%q ident=%q, want %q, %q, %q",
+							attrs["provider_id"], attrs["source_id"], attrs["ident"], role.ProviderID, role.SourceID, role.Ident)
+					}
+					if count := attrs["source_system.#"]; count != "" && count != "0" {
+						return fmt.Errorf("imported source_system.# = %q, want none", count)
+					}
+					return nil
+				},
+			},
+			// Re-applying the matching block restores it in state without
+			// changing the server's source system (no PUT, so no error even on
+			// a role the server would refuse to change).
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("lakekeeper_role.foo", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "provider_id", role.ProviderID),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_id", role.SourceID),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "ident", role.Ident),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.provider_id", role.ProviderID),
+					resource.TestCheckResourceAttr("lakekeeper_role.foo", "source_system.source_id", role.SourceID),
 				),
 			},
 		},
