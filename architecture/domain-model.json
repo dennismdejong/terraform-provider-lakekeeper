@@ -355,6 +355,58 @@
           "label": "namespace grant types"
         }
       ]
+    },
+    {
+      "id": "task_queue_config",
+      "label": "Task queue config",
+      "kind": "class",
+      "sublabel": "Queue configuration on a warehouse or project",
+      "row": 2,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "queue_name",
+          "type": "string"
+        },
+        {
+          "name": "max_seconds_since_last_heartbeat",
+          "type": "int64"
+        },
+        {
+          "name": "cleanup_period",
+          "type": "string"
+        },
+        {
+          "name": "retention_period",
+          "type": "string"
+        }
+      ],
+      "sources": [
+        {
+          "path": "internal/provider/api/task_queues.go",
+          "line": 10,
+          "end_line": 31,
+          "label": "queue config types"
+        },
+        {
+          "path": "internal/provider/queue_config_resource.go",
+          "line": 61,
+          "end_line": 95,
+          "label": "warehouse queue config schema"
+        },
+        {
+          "path": "internal/provider/resource_warehouse_soft_deletion_config.go",
+          "line": 14,
+          "end_line": 28,
+          "label": "soft_deletion config resource"
+        },
+        {
+          "path": "internal/provider/resource_project_task_log_cleanup_config.go",
+          "line": 55,
+          "end_line": 96,
+          "label": "task_log_cleanup config schema"
+        }
+      ]
     }
   ],
   "relationships": [
@@ -405,6 +457,20 @@
       "to": "namespace",
       "kind": "composition",
       "label": "contains"
+    },
+    {
+      "id": "warehouse_task_queue_config",
+      "from": "warehouse",
+      "to": "task_queue_config",
+      "kind": "association",
+      "label": "configures"
+    },
+    {
+      "id": "project_task_queue_config",
+      "from": "project",
+      "to": "task_queue_config",
+      "kind": "association",
+      "label": "configures"
     },
     {
       "id": "user_is_assignee",
