@@ -78,7 +78,9 @@ func parseRoleMemberID(raw string) (projectID, roleID, memberType, memberID stri
 // all items. The first call receives a nil page token; later calls receive the
 // previous page's non-empty next token. A nil or empty next token ends the
 // listing. A repeated non-empty token is an error naming op, so a server that
-// loops can never hang the provider. Fetch errors are returned with op context.
+// loops can never hang the provider. Fetch errors already prefixed with op are
+// returned unchanged so the operation is not repeated; other fetch errors are
+// wrapped with op context.
 func collectPages[T any](op string, fetch func(pageToken *string) (items []T, nextPageToken *string, err error)) ([]T, error) {
 	var all []T
 	var token string
@@ -90,6 +92,9 @@ func collectPages[T any](op string, fetch func(pageToken *string) (items []T, ne
 		}
 		items, next, err := fetch(pageToken)
 		if err != nil {
+			if strings.HasPrefix(err.Error(), op+": ") {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%s: %w", op, err)
 		}
 		all = append(all, items...)

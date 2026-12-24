@@ -209,6 +209,22 @@ func TestCollectPages(t *testing.T) {
 			t.Errorf("collectPages items = %v, want nil on error", got)
 		}
 	})
+
+	t.Run("does not repeat an operation-prefixed fetch error", func(t *testing.T) {
+		prefixed := errors.New("list things: boom")
+		got, err := collectPages("list things", func(pageToken *string) ([]string, *string, error) {
+			return nil, nil, prefixed
+		})
+		if !errors.Is(err, prefixed) {
+			t.Errorf("collectPages error = %v, want it to wrap %v", err, prefixed)
+		}
+		if err != nil && err.Error() != prefixed.Error() {
+			t.Errorf("collectPages error = %q, want %q unchanged", err, prefixed)
+		}
+		if got != nil {
+			t.Errorf("collectPages items = %v, want nil on error", got)
+		}
+	})
 }
 
 func TestRoleGone(t *testing.T) {

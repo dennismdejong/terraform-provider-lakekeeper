@@ -603,6 +603,29 @@ func TestRoleMembersDataSourceRead(t *testing.T) {
 		}
 	})
 
+	t.Run("500 is an API error diagnostic without a duplicated operation prefix", func(t *testing.T) {
+		client, requests := roleMembersTestClient(t, func(w http.ResponseWriter, r *http.Request, _ int) {
+			roleMembersTestWriteError(w, http.StatusInternalServerError)
+		})
+		_, resp := roleMembersTestRead(t, &lakekeeperRoleMembersDataSource{client: client}, lakekeeperRoleMembersDataSourceModel{
+			ProjectID:  types.StringValue(roleMembersTestProject),
+			RoleID:     types.StringValue(roleMembersTestRole),
+			Transitive: types.BoolNull(),
+			MemberType: types.StringNull(),
+		})
+		if !resp.Diagnostics.HasError() {
+			t.Fatal("expected a diagnostic")
+		}
+		roleMembersTestExpectRequest(t, (*requests)[0], directPath, "")
+		text := roleMembersTestDiagText(resp.Diagnostics)
+		if !strings.Contains(text, "Unable to list members of role") || !strings.Contains(text, "500") {
+			t.Errorf("diagnostics = %s, want the API error context", text)
+		}
+		if strings.Contains(text, "list role members: list role members:") {
+			t.Errorf("diagnostics = %s, want the operation prefix once", text)
+		}
+	})
+
 	for _, tc := range []struct {
 		name, projectID, roleID, wantSummary string
 	}{

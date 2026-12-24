@@ -573,7 +573,7 @@ func TestRoleMemberRead(t *testing.T) {
 			},
 			wantError:     "Unable to list role members",
 			wantErrorAlso: []string{"test error 500"},
-			forbidError:   "list role members: list role members: list role members:",
+			forbidError:   "list role members: list role members:",
 			wantRequests:  1,
 		},
 		{

@@ -503,6 +503,31 @@ func TestRoleMemberOfDataSourceRead(t *testing.T) {
 		}
 	})
 
+	t.Run("500 is an API error diagnostic without a duplicated operation prefix", func(t *testing.T) {
+		client, requests := roleMemberOfTestClient(t, func(w http.ResponseWriter, r *http.Request, _ int) {
+			if r.Method != http.MethodGet || r.URL.EscapedPath() != directPath {
+				t.Errorf("unexpected request %s %s", r.Method, r.URL.EscapedPath())
+			}
+			roleMemberOfTestWriteError(w, http.StatusInternalServerError)
+		})
+		_, resp := roleMemberOfTestRead(t, &lakekeeperRoleMemberOfDataSource{client: client}, lakekeeperRoleMemberOfDataSourceModel{
+			ProjectID:  types.StringValue(roleMemberOfTestProject),
+			RoleID:     types.StringValue(roleMemberOfTestRole),
+			Transitive: types.BoolNull(),
+		})
+		if !resp.Diagnostics.HasError() {
+			t.Fatal("expected a diagnostic")
+		}
+		roleMemberOfTestExpectRequest(t, (*requests)[0], directPath, "")
+		text := roleMemberOfTestDiagText(resp.Diagnostics)
+		if !strings.Contains(text, "Unable to list") || !strings.Contains(text, "500") {
+			t.Errorf("diagnostics = %s, want the API error context", text)
+		}
+		if strings.Contains(text, "list role member-of: list role member-of:") {
+			t.Errorf("diagnostics = %s, want the operation prefix once", text)
+		}
+	})
+
 	for _, tc := range []struct {
 		name string
 		body string
