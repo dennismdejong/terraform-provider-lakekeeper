@@ -50,10 +50,12 @@ Explorable version: [`system-context.html`](system-context.html) (open locally).
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="domain-model-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="domain-model-light.svg">
-  <img alt="Domain model: server, project, default project, warehouse, namespace, user and role, and an assignment of grant types to an assignee at a scope" src="domain-model-light.svg">
+  <img alt="Domain model: server, project, default project, warehouse, namespace, user and role, a task queue config on a warehouse or project, and an assignment of grant types to an assignee at a scope" src="domain-model-light.svg">
 </picture>
 
-The server contains users and projects. A user belongs to the server, never to a project; it only holds grants there. A project contains roles and warehouses, and a warehouse contains namespaces. The default project is an ordinary project; the provider reads it by passing the nil UUID as the project ID (`lakekeeper_default_project`).
+The server contains users and projects. A user belongs to the server, never to a project; it only holds grants there. A project contains roles and warehouses, and a warehouse contains namespaces. A warehouse or a project also has task queue configs. The default project is an ordinary project; the provider reads it by passing the nil UUID as the project ID (`lakekeeper_default_project`).
+
+A task queue config is the configuration of one task queue on a warehouse or a project. A warehouse has the `soft_deletion` and `tabular_purge` configs (`lakekeeper_warehouse_soft_deletion_config`, `lakekeeper_warehouse_tabular_purge_config`); a project has the `task_log_cleanup` config (`lakekeeper_project_task_log_cleanup_config`). Attributes left unset inherit the server default, and destroying a config resource only removes it from Terraform state, leaving the stored configuration on the server.
 
 An assignment is one assignee holding a set of grant types at one scope. A user or a role can be an assignee. The five kinds of scope are server, project, warehouse, role and namespace, and each has its own grant types. A role appears on both sides: as an assignee it receives grants, and as a scope it has users and other roles assigned to it. Every scope has a `lakekeeper_<scope>_role_assignment` resource, and every scope except namespace also has a `lakekeeper_<scope>_user_assignment` resource.
 
@@ -148,6 +150,7 @@ The diagrams use these terms exactly. Each subsection lists the terms a diagram 
 - **Default project**: the server's default project, an ordinary project that the provider reads by passing the nil UUID as the project ID (`lakekeeper_default_project`).
 - **Warehouse**: an Iceberg storage location in a project, with its own storage configuration (`lakekeeper_warehouse`).
 - **Namespace**: a container for tables and views inside a warehouse (`lakekeeper_namespace`).
+- **Task queue config**: the configuration of one task queue, attached to a warehouse or a project (`lakekeeper_warehouse_soft_deletion_config`, `lakekeeper_warehouse_tabular_purge_config`, `lakekeeper_project_task_log_cleanup_config`). Unset attributes inherit the server default; destroying the resource only removes it from Terraform state.
 - **User**: a human or application identity known to the server (`lakekeeper_user`). A user belongs to the server, never to a project.
 - **Role**: a named identity that belongs to one project (`lakekeeper_role`). A role is both an assignee, which holds grants, and a scope, which users and other roles are assigned to.
 - **Scope**: the server or the project, warehouse, role or namespace that a grant is attached to.
