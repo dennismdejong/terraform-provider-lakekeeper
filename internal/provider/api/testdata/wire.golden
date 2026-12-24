@@ -380,3 +380,16 @@
   {"checks":[{"operation":{"namespace":{"action":{"action":"get_metadata"},"namespace":["sales","bronze"],"namespace-id":"n1","warehouse-id":"w1"}}}],"error-on-not-found":true}
 < bool true
 
+## SearchTabular
+> POST /management/v1/warehouse/w1/search-tabular
+  {"search":"ord"}
+< []api.Tabular [{"ID":"t1","Type":"table","Namespace":["sales","bronze"],"Name":"orders"},{"ID":"v1","Type":"view","Namespace":["sales","bronze"],"Name":"summary"},{"ID":"g1","Type":"generic-table","Namespace":["sales","bronze"],"Name":"events"}]
+
+## ListTables
+> GET /catalog/v1/w1/namespaces/sales%1Fbronze/tables?returnUuids=true
+< []api.TabularRef [{"ID":"t1","Namespace":["sales","bronze"],"Name":"orders"}]
+
+## ListViews
+> GET /catalog/v1/w1/namespaces/sales%1Fbronze/views?returnUuids=true
+< []api.TabularRef [{"ID":"v1","Namespace":["sales","bronze"],"Name":"summary"}]
+

@@ -40,6 +40,7 @@ Below, `<name>` is the resource type name without the `lakekeeper_` prefix, for 
 
 3. **Create parent objects with the shared helpers.** [`testutil/helpers.go`](../internal/provider/testutil/helpers.go) creates objects directly through the **API client layer**, outside Terraform, and removes them with `t.Cleanup`:
    - `testutil.CreateProject(t)`, `testutil.CreateWarehouse(t, projectID, keyPrefix)`, `testutil.CreateRole(t, projectID)` and `testutil.CreateUser(t, id)`.
+   - `testutil.CreateNamespace(t, projectID, warehouse, path...)` creates a (possibly nested) namespace. `testutil.CreateTableInNamespace(t, projectID, warehouseID, []string{"sales", "bronze"}, name)` and `testutil.CreateViewInNamespace(t, projectID, warehouseID, namespace, name)` create a table or view in it; the single-level `testutil.CreateTable` and `testutil.CreateView` wrap them.
    - `testutil.TestLakekeeperClient` is an `*api.Client` for checks your `CheckDestroy` or `Check` functions make against the server.
    - `testutil.DefaultUserID` is the ID of the user the tests log in as.
 

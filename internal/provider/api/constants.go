@@ -114,6 +114,13 @@ const (
 	DeleteProfileTypeSoft = "soft"
 )
 
+// Tabular types.
+const (
+	TabularTypeTable        = "table"
+	TabularTypeView         = "view"
+	TabularTypeGenericTable = "generic-table"
+)
+
 // S3 flavors.
 const (
 	S3FlavorAWS      = "aws"

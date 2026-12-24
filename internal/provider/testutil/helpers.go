@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -200,12 +201,26 @@ func CreateNamespace(t *testing.T, projectID string, warehouse *api.Warehouse, p
 func CreateTable(t *testing.T, projectID string, warehouse *api.Warehouse, namespace, name string) string {
 	t.Helper()
 
+	return CreateTableInNamespace(t, projectID, warehouse.ID, []string{namespace}, name)
+}
+
+// CreateTableInNamespace is a test helper for creating an Iceberg table in a
+// (possibly nested) namespace. It returns the table's UUID, which the
+// management API uses. Cleanup clears protection and drops the table.
+func CreateTableInNamespace(t *testing.T, projectID, warehouseID string, namespace []string, name string) string {
+	t.Helper()
+
+	warehouse, err := TestLakekeeperClient.GetWarehouse(t.Context(), warehouseID)
+	if err != nil {
+		t.Fatalf("could not get test warehouse: %v", err)
+	}
+
 	cat, err := TestLakekeeperClient.Catalog(t.Context(), projectID, warehouse.Name)
 	if err != nil {
 		t.Fatalf("could not create test catalog client: %v", err)
 	}
 
-	ident := catalog.ToIdentifier(namespace, name)
+	ident := catalog.ToIdentifier(append(slices.Clone(namespace), name)...)
 	tbl, err := cat.CreateTable(t.Context(), ident, testTableSchema)
 	if err != nil {
 		t.Fatalf("could not create test table: %v", err)
@@ -234,6 +249,20 @@ func CreateTable(t *testing.T, projectID string, warehouse *api.Warehouse, names
 func CreateView(t *testing.T, projectID string, warehouse *api.Warehouse, namespace, name string) string {
 	t.Helper()
 
+	return CreateViewInNamespace(t, projectID, warehouse.ID, []string{namespace}, name)
+}
+
+// CreateViewInNamespace is a test helper for creating a view in a (possibly
+// nested) namespace. It returns the view's UUID, which the management API
+// uses. Cleanup clears protection and drops the view.
+func CreateViewInNamespace(t *testing.T, projectID, warehouseID string, namespace []string, name string) string {
+	t.Helper()
+
+	warehouse, err := TestLakekeeperClient.GetWarehouse(t.Context(), warehouseID)
+	if err != nil {
+		t.Fatalf("could not get test warehouse: %v", err)
+	}
+
 	cat, err := TestLakekeeperClient.Catalog(t.Context(), projectID, warehouse.Name)
 	if err != nil {
 		t.Fatalf("could not create test catalog client: %v", err)
@@ -241,12 +270,12 @@ func CreateView(t *testing.T, projectID string, warehouse *api.Warehouse, namesp
 
 	version, err := view.NewVersion(1, 1,
 		[]view.Representation{view.NewRepresentation(view.Representation{SQL: "SELECT 1", Dialect: "trino"})},
-		catalog.ToIdentifier(namespace))
+		catalog.ToIdentifier(namespace...))
 	if err != nil {
 		t.Fatalf("could not build test view version: %v", err)
 	}
 
-	ident := catalog.ToIdentifier(namespace, name)
+	ident := catalog.ToIdentifier(append(slices.Clone(namespace), name)...)
 	v, err := cat.CreateView(t.Context(), ident, version, testTableSchema)
 	if err != nil {
 		t.Fatalf("could not create test view: %v", err)

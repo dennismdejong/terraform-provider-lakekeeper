@@ -18,12 +18,14 @@ Check first that the method doesn't already exist. The package is split by area:
 
 | File | Holds |
 | --- | --- |
-| [`client.go`](../internal/provider/api/client.go) | `Client`, the `Error` type, `wrapErr`, `wrapGenErr`, `IsNotFound` and `StatusCode` |
+| [`client.go`](../internal/provider/api/client.go) | `Client`, the `Error` type, `wrapErr`, `wrapGenErr`, `IsNotFound` and `StatusCode`; `followPages`, which walks a paged response's tokens |
 | [`management.go`](../internal/provider/api/management.go) | server info, projects, roles, users |
 | [`warehouses.go`](../internal/provider/api/warehouses.go) | warehouses |
 | [`storage.go`](../internal/provider/api/storage.go) | storage profile, storage credential and delete profile conversions |
 | [`permissions.go`](../internal/provider/api/permissions.go) | assignments, access checks and managed access for server, project, warehouse and role |
-| [`namespaces.go`](../internal/provider/api/namespaces.go) | namespace permissions; `LoadNamespace` and `ListNamespaces`, raw Iceberg REST requests sent through `catalogGet`; `EncodeNamespacePath`, which escapes namespace levels for them; and `NamespaceExists`, a batch check that tells a missing namespace from a hidden one |
+| [`namespaces.go`](../internal/provider/api/namespaces.go) | namespace permissions; `LoadNamespace` and `ListNamespaces`, raw Iceberg REST requests sent through `catalogGet`; `EncodeNamespacePath`, which escapes namespace levels for them; `NamespaceExists`, a batch check that tells a missing namespace from a hidden one; and `catalogGet`, the shared authenticated catalog GET helper |
+| [`catalog.go`](../internal/provider/api/catalog.go) | `ListTables` and `ListViews`, raw Iceberg REST catalog listings sent through `catalogGet`; each follows its page tokens with `followPages` |
+| [`tabular.go`](../internal/provider/api/tabular.go) | `SearchTabular`, a Management API search called through the SDK's generated `WarehouseAPI`, and the `Tabular` result converted by `tabularFromSDK` |
 | [`protection.go`](../internal/provider/api/protection.go) | protection flags for tables, views and generic tables |
 | [`generic_tables.go`](../internal/provider/api/generic_tables.go) | generic-table create and delete, raw requests because the SDK has no generic-table client |
 | [`constants.go`](../internal/provider/api/constants.go) | enum constants |
@@ -35,7 +37,8 @@ Below, `<Thing>` is the object the endpoint returns, for example `Role`.
 
 1. **Pick the file and the method to copy.** Put the method in the file for its area. Then copy the closest existing method:
    - If the SDK has a resource façade method for the endpoint (`c.sdk.Warehouses`, `Projects`, `Roles`, `Users`, `Server`, `Permissions`), copy [`GetRole`](../internal/provider/api/management.go) (read), `CreateRole` or `UpdateRole` (write with a body), or `DeleteRole` (no result), all in `management.go`. Name the project with `lakekeeper.WithProject(projectID)`.
-   - If it doesn't, call the generated client embedded in the SDK client (`c.sdk.WarehouseAPI`, `c.sdk.PermissionsOpenfgaAPI`, …), as `GetNamespaceManagedAccess` (read) and `UpdateNamespaceAssignments` (write) in [`namespaces.go`](../internal/provider/api/namespaces.go) do. Missing functionality belongs in the [SDK](https://github.com/lakekeeper/go-lakekeeper) rather than in a raw HTTP request here.
+   - If it doesn't, call the generated client embedded in the SDK client (`c.sdk.WarehouseAPI`, `c.sdk.PermissionsOpenfgaAPI`, …), as `GetNamespaceManagedAccess` (read) and `UpdateNamespaceAssignments` (write) in [`namespaces.go`](../internal/provider/api/namespaces.go) and `SearchTabular` in [`tabular.go`](../internal/provider/api/tabular.go) do. Missing functionality belongs in the [SDK](https://github.com/lakekeeper/go-lakekeeper) rather than in a raw HTTP request here.
+   - A raw Iceberg REST catalog request goes in `namespaces.go` for namespace paths or `catalog.go` for table and view listings, using `catalogGet` and, for a paged listing, `followPages`, as `ListNamespaces` and `ListTables` do.
 
 2. **Define SDK-neutral types.** The method's parameters and results use only Go types and types from this package, never SDK types.
    - The result is a struct of plain fields, like `Role`. Optional values are pointers: `nil` means not set, as the package comment in `client.go` says.
@@ -59,7 +62,7 @@ Below, `<Thing>` is the object the endpoint returns, for example `Role`.
 
    A generated-client call returns the raw `*http.Response` too; pass it through `wrapGenErr("<operation>", resp, err)` instead, which builds the same error the façades return. Either returns an `*api.Error` that keeps the SDK's message and adds the HTTP status code from the SDK's `*client.APIError`. That status is what `api.IsNotFound` and `api.StatusCode` read. A method without a result returns the wrapped error directly, as `DeleteRole` does. If the endpoint answers 404 for a reason other than "object not found", say so in the doc comment, as `GetWarehouseManagedAccess` in [`permissions.go`](../internal/provider/api/permissions.go) does.
 
-5. **Pin its wire format and test it.** Add a `step` for the method to `TestWire` in [`internal/provider/api/wire_test.go`](../internal/provider/api/wire_test.go), with a canned response in `wireRoutes` that has every field the Management API spec marks as required. Run `go test ./internal/provider/api -run TestWire -update` and review the new lines in `testdata/wire.golden`: they are the request your method sends and the value it returns. For behaviour beyond that, add a test to [`client_test.go`](../internal/provider/api/client_test.go); copy `TestErrorsCarryStatusCode` to check that a 404 response satisfies `IsNotFound`. Neither has a build tag, so `make test` runs them without a server. Run one with `RUN=Test<Name> make test`.
+5. **Pin its wire format and test it.** Add a `step` for the method to `TestWire` in [`internal/provider/api/wire_test.go`](../internal/provider/api/wire_test.go), with a canned response in `wireRoutes` that has every field the Management API spec marks as required. Run `go test ./internal/provider/api -run TestWire -update` and review the new lines in `testdata/wire.golden`: they are the request your method sends and the value it returns. For behaviour beyond that, add a topic test next to the method (`<area>_test.go`, as `catalog_test.go` and `tabular_test.go` do), or a test in [`client_test.go`](../internal/provider/api/client_test.go); copy `TestErrorsCarryStatusCode` to check that a 404 response satisfies `IsNotFound`. Neither has a build tag, so `make test` runs them without a server. Run one with `RUN=Test<Name> make test`.
 
 6. **Call it from the resource.** Use `r.client.<Method>(ctx, …)`. On error, add a diagnostic as the resource already does (`"Lakekeeper API error occurred"` in [`resource_role.go`](../internal/provider/resource_role.go)). Check `api.IsNotFound(err)` only where a 404 has a specific meaning; see [Not found](#not-found-and-removing-from-state) below.
 

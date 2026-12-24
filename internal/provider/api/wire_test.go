@@ -49,6 +49,7 @@ var wireRoutes = map[string]string{
 	"POST /management/v1/warehouse":                       warehouseJSON,
 	"GET /management/v1/warehouse":                        `{"warehouses":[` + warehouseJSON + `,` + strings.NewReplacer(`"w1"`, `"w2"`, `"wh"`, `"other"`, `"protected":true`, `"protected":false`).Replace(warehouseJSON) + `]}`,
 	"GET /management/v1/warehouse/w1":                     warehouseJSON,
+	"POST /management/v1/warehouse/w1/search-tabular":     `{"tabulars":[{"tabular-id":{"type":"table","id":"t1"},"namespace-name":["sales","bronze"],"tabular-name":"orders","distance":0.1},{"tabular-id":{"type":"view","id":"v1"},"namespace-name":["sales","bronze"],"tabular-name":"summary"},{"tabular-id":{"type":"generic-table","id":"g1"},"namespace-name":["sales","bronze"],"tabular-name":"events"}]}`,
 	"POST /management/v1/warehouse/w1/rename":             warehouseJSON,
 	"POST /management/v1/warehouse/w1/protection":         `{"protected":true}`,
 
@@ -74,9 +75,11 @@ var wireRoutes = map[string]string{
 	"GET /management/v1/permissions/namespace/n1/assignments": `{"assignments":[{"type":"select","role":"r1"},{"type":"describe","user":"u1"}]}`,
 	"GET /management/v1/permissions/namespace/n1":             `{"managed-access":true,"managed-access-inherited":false}`,
 
-	"POST /management/v1/action/batch-check":        `{"results":[{"allowed":false}]}`,
-	"GET /catalog/v1/w1/namespaces/sales\x1fbronze": `{"namespace":["sales","bronze"],"properties":{"owner":"me"}}`,
-	"GET /catalog/v1/w1/namespaces":                 `{"namespaces":[["sales"],["catalog"]],"namespace-uuids":["11111111-1111-1111-1111-111111111111","22222222-2222-2222-2222-222222222222"]}`,
+	"POST /management/v1/action/batch-check":               `{"results":[{"allowed":false}]}`,
+	"GET /catalog/v1/w1/namespaces/sales\x1fbronze":        `{"namespace":["sales","bronze"],"properties":{"owner":"me"}}`,
+	"GET /catalog/v1/w1/namespaces":                        `{"namespaces":[["sales"],["catalog"]],"namespace-uuids":["11111111-1111-1111-1111-111111111111","22222222-2222-2222-2222-222222222222"]}`,
+	"GET /catalog/v1/w1/namespaces/sales\x1fbronze/tables": `{"identifiers":[{"namespace":["sales","bronze"],"name":"orders"}],"table-uuids":["t1"]}`,
+	"GET /catalog/v1/w1/namespaces/sales\x1fbronze/views":  `{"identifiers":[{"namespace":["sales","bronze"],"name":"summary"}],"table-uuids":["v1"]}`,
 }
 
 // TestWire pins what every Client method sends to Lakekeeper and what it
@@ -293,6 +296,9 @@ func TestWire(t *testing.T) {
 	step("SetNamespaceManagedAccess", func() (any, error) { return none(c.SetNamespaceManagedAccess(ctx, "n1", false)) })
 	step("LoadNamespace", func() (any, error) { return c.LoadNamespace(ctx, "p1", "w1", []string{"sales", "bronze"}) })
 	step("NamespaceExists", func() (any, error) { return c.NamespaceExists(ctx, "p1", "wh", "n1", []string{"sales", "bronze"}) })
+	step("SearchTabular", func() (any, error) { return c.SearchTabular(ctx, "w1", "ord") })
+	step("ListTables", func() (any, error) { return c.ListTables(ctx, "w1", []string{"sales", "bronze"}) })
+	step("ListViews", func() (any, error) { return c.ListViews(ctx, "w1", []string{"sales", "bronze"}) })
 
 	golden := filepath.Join("testdata", "wire.golden")
 	if *updateGolden {
