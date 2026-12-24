@@ -39,7 +39,8 @@ Below, `<name>` is the resource type name without the `lakekeeper_` prefix, for 
    - Each step has a `Config` and a `Check` built from `resource.ComposeAggregateTestCheckFunc`. Use `acctest.RandString` for names, so parallel tests don't collide.
 
 3. **Create parent objects with the shared helpers.** [`testutil/helpers.go`](../internal/provider/testutil/helpers.go) creates objects directly through the **API client layer**, outside Terraform, and removes them with `t.Cleanup`:
-   - `testutil.CreateProject(t)`, `testutil.CreateWarehouse(t, projectID, keyPrefix)`, `testutil.CreateRole(t, projectID)` and `testutil.CreateUser(t, id)`.
+   - `testutil.CreateProject(t)`, `testutil.CreateWarehouse(t, projectID, keyPrefix)`, `testutil.CreateWarehouseWithDeleteProfile(t, projectID, keyPrefix, deleteProfile)`, `testutil.CreateRole(t, projectID)` and `testutil.CreateUser(t, id)`.
+   - `testutil.CreateNamespace(t, projectID, warehouse, path...)` creates the namespace and drops it recursively with force and purge in cleanup, so soft-deleted tabulars and their expiration tasks do not block cleanup.
    - `testutil.TestLakekeeperClient` is an `*api.Client` for checks your `CheckDestroy` or `Check` functions make against the server.
    - `testutil.DefaultUserID` is the ID of the user the tests log in as.
 

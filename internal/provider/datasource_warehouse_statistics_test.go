@@ -29,7 +29,11 @@ data "lakekeeper_warehouse_statistics" "this" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceName, "warehouse_id", warehouse.ID),
 					resource.TestCheckResourceAttrSet(resourceName, "warehouse_ident"),
-					resource.TestCheckResourceAttrSet(resourceName, "stats.#"),
+					resource.TestCheckResourceAttr(resourceName, "stats.#", "1"),
+					resource.TestCheckResourceAttr(resourceName, "stats.0.number_of_tables", "0"),
+					resource.TestCheckResourceAttr(resourceName, "stats.0.number_of_views", "0"),
+					resource.TestCheckResourceAttrSet(resourceName, "stats.0.timestamp"),
+					resource.TestCheckResourceAttrSet(resourceName, "stats.0.updated_at"),
 				),
 			},
 		},

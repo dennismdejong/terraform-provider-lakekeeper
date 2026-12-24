@@ -137,10 +137,40 @@ func (c *Client) ListNamespaces(ctx context.Context, warehouseID string, parentP
 }
 
 // catalogGet sends a GET request to the Iceberg REST catalog API and decodes
-// the JSON response into out. It derives the catalog base URL from the client's
-// management base URL, addresses the warehouse by UUID, and sets the x-project-id
-// header when projectID is not empty.
+// the JSON response into out.
 func (c *Client) catalogGet(ctx context.Context, op, projectID, warehouseID, escapedPath string, query url.Values, out any) error {
+	return c.catalogRequest(ctx, http.MethodGet, op, projectID, warehouseID, escapedPath, query, out)
+}
+
+// DeleteNamespace drops a namespace through the Iceberg REST catalog,
+// addressing the warehouse by UUID. recursive drops child namespaces, tables,
+// views and generic tables; force skips protection and, with recursive in a
+// warehouse with soft deletion, deletes dropped tabulars at once instead of
+// leaving them for expiration; purge also deletes the underlying files.
+func (c *Client) DeleteNamespace(ctx context.Context, projectID, warehouseID string, path []string, recursive, force, purge bool) error {
+	const op = "delete namespace"
+	encodedPath, err := EncodeNamespacePath(path)
+	if err != nil {
+		return err
+	}
+	q := url.Values{}
+	if recursive {
+		q.Set("recursive", "true")
+	}
+	if force {
+		q.Set("force", "true")
+	}
+	if purge {
+		q.Set("purge", "true")
+	}
+	return c.catalogRequest(ctx, http.MethodDelete, op, projectID, warehouseID, "/namespaces/"+encodedPath, q, nil)
+}
+
+// catalogRequest sends a request to the Iceberg REST catalog API, deriving the
+// catalog base URL from the client's management base URL, addressing the
+// warehouse by UUID and setting x-project-id when projectID is not empty. When
+// out is non-nil it decodes the JSON response into out.
+func (c *Client) catalogRequest(ctx context.Context, method, op, projectID, warehouseID, escapedPath string, query url.Values, out any) error {
 	u := c.sdk.BaseURL()
 	u.RawPath = strings.TrimSuffix(u.EscapedPath(), "/") + "/catalog/v1/" + url.PathEscape(warehouseID) + escapedPath
 	unescaped, err := url.PathUnescape(u.RawPath)
@@ -151,7 +181,7 @@ func (c *Client) catalogGet(ctx context.Context, op, projectID, warehouseID, esc
 	if query != nil {
 		u.RawQuery = query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return &Error{err: fmt.Errorf("%s: %w", op, err)}
 	}
@@ -170,6 +200,9 @@ func (c *Client) catalogGet(ctx context.Context, op, projectID, warehouseID, esc
 	}
 	if resp.StatusCode >= 300 {
 		return &Error{StatusCode: resp.StatusCode, err: fmt.Errorf("%s: %s: %s", op, resp.Status, strings.TrimSpace(string(body)))}
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return &Error{StatusCode: resp.StatusCode, err: fmt.Errorf("%s: decode response: %w", op, err)}

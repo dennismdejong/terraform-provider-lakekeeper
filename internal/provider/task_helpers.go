@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,6 +56,9 @@ func taskFilterAttributes() map[string]schema.Attribute {
 		"parent_task_id": schema.StringAttribute{
 			Optional:            true,
 			MarkdownDescription: "Only return tasks whose parent task is this task ID.",
+			Validators: []validator.String{
+				stringvalidator.LengthAtLeast(1),
+			},
 		},
 	}
 }
@@ -365,6 +369,18 @@ func projectTaskSchemaAttributes() map[string]schema.Attribute {
 	return taskListCommonSchemaAttributes()
 }
 
+// float32ToFloat64 converts a float32 to the shortest float64 decimal
+// representation of that float32. A direct conversion exposes binary noise
+// (float32(0.1) becomes 0.10000000149011612), while the API reports progress
+// as float32 and users expect 0.1.
+func float32ToFloat64(v float32) float64 {
+	f, err := strconv.ParseFloat(strconv.FormatFloat(float64(v), 'g', -1, 32), 64)
+	if err != nil {
+		return float64(v)
+	}
+	return f
+}
+
 func taskEntityModelFromAPI(e *api.TaskEntity) *taskEntityModel {
 	if e == nil {
 		return nil
@@ -387,7 +403,7 @@ func taskAttemptModelFromAPI(a api.TaskAttempt) (taskAttemptModel, diag.Diagnost
 		Duration:         types.StringPointerValue(a.Duration),
 		ExecutionDetails: executionDetails,
 		Message:          types.StringPointerValue(a.Message),
-		Progress:         types.Float64Value(float64(a.Progress)),
+		Progress:         types.Float64Value(float32ToFloat64(a.Progress)),
 		ResourceDemand:   types.Int64PointerValue(a.ResourceDemand),
 		ScheduledFor:     types.StringValue(a.ScheduledFor),
 		StartedAt:        types.StringPointerValue(a.StartedAt),
@@ -407,7 +423,7 @@ func warehouseTaskModelFromAPI(ctx context.Context, t api.WarehouseTask) (wareho
 		ProjectID:       types.StringValue(t.ProjectID),
 		WarehouseID:     types.StringValue(t.WarehouseID),
 		Attempt:         types.Int64Value(int64(t.Attempt)),
-		Progress:        types.Float64Value(float64(t.Progress)),
+		Progress:        types.Float64Value(float32ToFloat64(t.Progress)),
 		ScheduledFor:    types.StringValue(t.ScheduledFor),
 		CreatedAt:       types.StringValue(t.CreatedAt),
 		UpdatedAt:       types.StringPointerValue(t.UpdatedAt),
@@ -428,7 +444,7 @@ func projectTaskModelFromAPI(_ context.Context, t api.ProjectTask) projectTaskMo
 		QueueName:       types.StringValue(t.QueueName),
 		ProjectID:       types.StringValue(t.ProjectID),
 		Attempt:         types.Int64Value(int64(t.Attempt)),
-		Progress:        types.Float64Value(float64(t.Progress)),
+		Progress:        types.Float64Value(float32ToFloat64(t.Progress)),
 		ScheduledFor:    types.StringValue(t.ScheduledFor),
 		CreatedAt:       types.StringValue(t.CreatedAt),
 		UpdatedAt:       types.StringPointerValue(t.UpdatedAt),
@@ -471,7 +487,7 @@ func taskDetailsModelFromAPI(ctx context.Context, d *api.TaskDetails) (lakekeepe
 		Status:           types.StringValue(d.Status),
 		QueueName:        types.StringValue(d.QueueName),
 		Attempt:          types.Int64Value(int64(d.Attempt)),
-		Progress:         types.Float64Value(float64(d.Progress)),
+		Progress:         types.Float64Value(float32ToFloat64(d.Progress)),
 		ScheduledFor:     types.StringValue(d.ScheduledFor),
 		CreatedAt:        types.StringValue(d.CreatedAt),
 		UpdatedAt:        types.StringPointerValue(d.UpdatedAt),

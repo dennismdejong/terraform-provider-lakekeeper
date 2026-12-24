@@ -380,6 +380,9 @@
   {"checks":[{"operation":{"namespace":{"action":{"action":"get_metadata"},"namespace":["sales","bronze"],"namespace-id":"n1","warehouse-id":"w1"}}}],"error-on-not-found":true}
 < bool true
 
+## DeleteNamespace
+> DELETE /catalog/v1/w1/namespaces/sales%1Fbronze?force=true&purge=true&recursive=true [x-project-id: p1]
+
 ## GetSoftDeletionConfig
 > GET /management/v1/warehouse/w1/task-queue/soft_deletion/config
 < *api.WarehouseQueueConfig {"MaxSecondsSinceLastHeartbeat":60}

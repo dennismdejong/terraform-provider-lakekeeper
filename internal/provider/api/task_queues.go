@@ -31,9 +31,11 @@ type TaskLogCleanupConfig struct {
 }
 
 // GetSoftDeletionConfig returns the soft_deletion queue configuration of a
-// warehouse. A 404 means the queue is not configured on the server
-// (QueueNotFound), so callers can use IsNotFound to remove the resource from
-// state.
+// warehouse. A 200 response with no max-seconds-since-last-heartbeat set means
+// the warehouse has no stored configuration and inherits the server default.
+// A 404 with error type QueueNotFound means the server does not register or
+// enable the queue; a 404 of another type means the warehouse does not exist.
+// Use IsQueueNotFound to tell them apart.
 func (c *Client) GetSoftDeletionConfig(ctx context.Context, warehouseID string) (*WarehouseQueueConfig, error) {
 	r, err := c.sdk.TaskQueues.SoftDeletionConfig(ctx, warehouseID)
 	if err != nil {
@@ -44,7 +46,8 @@ func (c *Client) GetSoftDeletionConfig(ctx context.Context, warehouseID string) 
 
 // SetSoftDeletionConfig replaces the soft_deletion queue configuration of a
 // warehouse. Unset fields stay unset, so the warehouse keeps inheriting the
-// server default.
+// server default. A 400 with error type QueueNotFound means the server does
+// not register or enable the queue.
 func (c *Client) SetSoftDeletionConfig(ctx context.Context, warehouseID string, cfg WarehouseQueueConfig) error {
 	body := managementv1.NewSetSoftDeletionQueueConfig(map[string]interface{}{})
 	if cfg.MaxSecondsSinceLastHeartbeat != nil {
@@ -54,9 +57,11 @@ func (c *Client) SetSoftDeletionConfig(ctx context.Context, warehouseID string, 
 }
 
 // GetTabularPurgeConfig returns the tabular_purge queue configuration of a
-// warehouse. A 404 means the queue is not configured on the server
-// (QueueNotFound), so callers can use IsNotFound to remove the resource from
-// state.
+// warehouse. A 200 response with no max-seconds-since-last-heartbeat set means
+// the warehouse has no stored configuration and inherits the server default.
+// A 404 with error type QueueNotFound means the server does not register or
+// enable the queue; a 404 of another type means the warehouse does not exist.
+// Use IsQueueNotFound to tell them apart.
 func (c *Client) GetTabularPurgeConfig(ctx context.Context, warehouseID string) (*WarehouseQueueConfig, error) {
 	r, err := c.sdk.TaskQueues.TabularPurgeConfig(ctx, warehouseID)
 	if err != nil {
@@ -67,7 +72,8 @@ func (c *Client) GetTabularPurgeConfig(ctx context.Context, warehouseID string) 
 
 // SetTabularPurgeConfig replaces the tabular_purge queue configuration of a
 // warehouse. Unset fields stay unset, so the warehouse keeps inheriting the
-// server default.
+// server default. A 400 with error type QueueNotFound means the server does
+// not register or enable the queue.
 func (c *Client) SetTabularPurgeConfig(ctx context.Context, warehouseID string, cfg WarehouseQueueConfig) error {
 	body := managementv1.NewSetPurgeQueueConfig(map[string]interface{}{})
 	if cfg.MaxSecondsSinceLastHeartbeat != nil {
@@ -77,9 +83,11 @@ func (c *Client) SetTabularPurgeConfig(ctx context.Context, warehouseID string, 
 }
 
 // GetTaskLogCleanupConfig returns the task_log_cleanup queue configuration of
-// a project. A 404 means the queue is not configured on the server
-// (QueueNotFound), so callers can use IsNotFound to remove the resource from
-// state.
+// a project. A 200 response with unset fields means the project has no stored
+// configuration and inherits the server defaults. A 404 with error type
+// QueueNotFound means the server does not register or enable the queue; a 404
+// of another type means the project does not exist. Use IsQueueNotFound to
+// tell them apart.
 func (c *Client) GetTaskLogCleanupConfig(ctx context.Context, projectID string) (*TaskLogCleanupConfig, error) {
 	r, err := c.sdk.TaskQueues.TaskLogCleanupConfig(ctx, lakekeeper.WithProject(projectID))
 	if err != nil {
@@ -94,7 +102,8 @@ func (c *Client) GetTaskLogCleanupConfig(ctx context.Context, projectID string) 
 
 // SetTaskLogCleanupConfig replaces the task_log_cleanup queue configuration
 // of a project. Unset fields stay unset, so the project keeps inheriting the
-// server default.
+// server default. A 400 with error type QueueNotFound means the server does
+// not register or enable the queue.
 func (c *Client) SetTaskLogCleanupConfig(ctx context.Context, projectID string, cfg TaskLogCleanupConfig) error {
 	qc := managementv1.TaskLogCleanupConfig{}
 	if cfg.CleanupPeriod != nil {

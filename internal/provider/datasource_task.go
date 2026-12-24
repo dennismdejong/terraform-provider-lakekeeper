@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
@@ -83,6 +84,7 @@ Task control (cancel, stop, run now) is out of scope for this provider; use the 
 				MarkdownDescription: "Warehouse UUID to look the task up in the warehouse task API. Configure exactly one of `warehouse_id` or `project_id`.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					stringvalidator.ExactlyOneOf(path.MatchRoot("project_id")),
 				},
 			},
 			"project_id": schema.StringAttribute{

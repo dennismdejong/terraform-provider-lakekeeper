@@ -62,7 +62,7 @@ Statistics are collected hourly and may contain gaps.
 			},
 			"stats": schema.ListNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "Usage statistics entries of the warehouse, oldest first.",
+				MarkdownDescription: "Usage statistics entries of the warehouse, newest first.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"number_of_tables": schema.Int64Attribute{

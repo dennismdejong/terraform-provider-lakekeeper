@@ -43,11 +43,34 @@ func TestWarehouseQueueConfigFromModel(t *testing.T) {
 	}
 }
 
-func TestWarehouseQueueConfigReadRemovesOn404(t *testing.T) {
-	t.Run("404 removes from state", func(t *testing.T) {
+func TestWarehouseQueueConfigRead404(t *testing.T) {
+	t.Run("QueueNotFound 404 keeps state and reports error", func(t *testing.T) {
 		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"queue not configured","type":"QueueNotFound"}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"queue not registered","type":"QueueNotFound"}}`))
+		})
+		r, state := warehouseQueueConfigResourceAndState(t, client)
+		resp := resource.ReadResponse{State: state}
+		r.Read(t.Context(), resource.ReadRequest{State: state}, &resp)
+		if !resp.Diagnostics.HasError() {
+			t.Fatal("Read succeeded although the server does not run the queue")
+		}
+		if resp.State.Raw.IsNull() {
+			t.Fatal("Read dropped the resource from state on QueueNotFound")
+		}
+		var got warehouseQueueConfigResourceModel
+		if diags := resp.State.Get(t.Context(), &got); diags.HasError() {
+			t.Fatalf("state get diagnostics = %v", diags)
+		}
+		if got.ID.ValueString() != "w1" || got.WarehouseID.ValueString() != "w1" {
+			t.Errorf("state = %+v, want the previous state", got)
+		}
+	})
+
+	t.Run("warehouse missing 404 removes from state", func(t *testing.T) {
+		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"warehouse not found","type":"WarehouseNotFound"}}`))
 		})
 		r, state := warehouseQueueConfigResourceAndState(t, client)
 		resp := resource.ReadResponse{State: state}
@@ -56,11 +79,11 @@ func TestWarehouseQueueConfigReadRemovesOn404(t *testing.T) {
 			t.Fatalf("Read diagnostics = %v", resp.Diagnostics)
 		}
 		if !resp.State.Raw.IsNull() {
-			t.Error("Read kept a resource the server reports as not configured")
+			t.Error("Read kept a resource whose parent warehouse is gone")
 		}
 	})
 
-	t.Run("200 refreshes state", func(t *testing.T) {
+	t.Run("200 with stored config refreshes state", func(t *testing.T) {
 		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"max-seconds-since-last-heartbeat":60,"queue-config":{"queue-name":"soft_deletion"}}`))
 		})
@@ -76,6 +99,25 @@ func TestWarehouseQueueConfigReadRemovesOn404(t *testing.T) {
 		}
 		if got.ID.ValueString() != "w1" || got.WarehouseID.ValueString() != "w1" || got.MaxSecondsSinceLastHeartbeat.ValueInt64() != 60 {
 			t.Errorf("state = %+v", got)
+		}
+	})
+
+	t.Run("200 with no stored config keeps heartbeat unset", func(t *testing.T) {
+		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"queue-config":{"queue-name":"soft_deletion"}}`))
+		})
+		r, state := warehouseQueueConfigResourceAndState(t, client)
+		resp := resource.ReadResponse{State: state}
+		r.Read(t.Context(), resource.ReadRequest{State: state}, &resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("Read diagnostics = %v", resp.Diagnostics)
+		}
+		var got warehouseQueueConfigResourceModel
+		if diags := resp.State.Get(t.Context(), &got); diags.HasError() {
+			t.Fatalf("state get diagnostics = %v", diags)
+		}
+		if got.ID.ValueString() != "w1" || !got.MaxSecondsSinceLastHeartbeat.IsNull() {
+			t.Errorf("state = %+v, want id w1 and null heartbeat", got)
 		}
 	})
 }

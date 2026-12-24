@@ -6,7 +6,7 @@ description: |-
   The lakekeeper_warehouse_tabular_purge_config resource manages the tabular_purge task queue configuration of one warehouse in Lakekeeper.
   The queue configuration is not part of the warehouse object and has its own endpoint. The provider always sends queue-config as {}.
   Changing warehouse_id replaces the resource: it does not change the previous warehouse's queue configuration, which stays as it was. Destroying this resource only removes it from Terraform state and does not reset or clear the configuration on the server.
-  A 404 from the server means the queue is not configured on the warehouse, and removes the resource from Terraform state so a later apply can configure the queue again.
+  Reading the configuration returns 200 with max_seconds_since_last_heartbeat unset when the queue has no stored configuration on the warehouse, so the warehouse inherits the server default. A 404 with error type QueueNotFound means the server does not register or enable the tabular_purge queue: the refresh fails and keeps the resource in state. A 404 of another type means the warehouse is gone and removes the resource from Terraform state so a later apply can configure it again.
   Upstream API: Lakekeeper REST API docs https://docs.lakekeeper.io/docs/nightly/api/management/#tag/tasks/operation/set_task_queue_config_tabular_purge
 ---
 
@@ -18,7 +18,7 @@ The queue configuration is not part of the warehouse object and has its own endp
 
 Changing `warehouse_id` replaces the resource: it does not change the previous warehouse's queue configuration, which stays as it was. **Destroying this resource only removes it from Terraform state and does not reset or clear the configuration on the server.**
 
-A 404 from the server means the queue is not configured on the warehouse, and removes the resource from Terraform state so a later apply can configure the queue again.
+Reading the configuration returns 200 with `max_seconds_since_last_heartbeat` unset when the queue has no stored configuration on the warehouse, so the warehouse inherits the server default. A 404 with error type `QueueNotFound` means the server does not register or enable the `tabular_purge` queue: the refresh fails and keeps the resource in state. A 404 of another type means the warehouse is gone and removes the resource from Terraform state so a later apply can configure it again.
 
 **Upstream API**: [Lakekeeper REST API docs](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/tasks/operation/set_task_queue_config_tabular_purge)
 

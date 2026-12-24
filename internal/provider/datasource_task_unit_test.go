@@ -5,6 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -127,4 +132,56 @@ func TestTaskDataSourceLookupEndpoints(t *testing.T) {
 			t.Errorf("task_data = %q, want %q", got, want)
 		}
 	})
+}
+
+func TestTaskDataSourceSchemaScopeValidation(t *testing.T) {
+	var schemaResp datasource.SchemaResponse
+	(&lakekeeperTaskDataSource{}).Schema(t.Context(), datasource.SchemaRequest{}, &schemaResp)
+	if schemaResp.Diagnostics.HasError() {
+		t.Fatalf("Schema diagnostics = %v", schemaResp.Diagnostics)
+	}
+	attr, ok := schemaResp.Schema.Attributes["warehouse_id"].(schema.StringAttribute)
+	if !ok {
+		t.Fatal("warehouse_id is not a string attribute")
+	}
+	if len(attr.Validators) == 0 {
+		t.Fatal("warehouse_id has no validators")
+	}
+
+	for _, tc := range []struct {
+		name      string
+		warehouse types.String
+		project   types.String
+		wantError bool
+	}{
+		{"warehouse only", types.StringValue("w1"), types.StringNull(), false},
+		{"project only", types.StringNull(), types.StringValue("p1"), false},
+		{"both", types.StringValue("w1"), types.StringValue("p1"), true},
+		{"neither", types.StringNull(), types.StringNull(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := tfsdk.State{Schema: schemaResp.Schema}
+			if diags := state.Set(t.Context(), lakekeeperTaskDataSourceModel{
+				TaskID:      types.StringValue("t1"),
+				WarehouseID: tc.warehouse,
+				ProjectID:   tc.project,
+				NumAttempts: types.Int64Null(),
+				EntityName:  types.ListNull(types.StringType),
+			}); diags.HasError() {
+				t.Fatalf("state set diagnostics = %v", diags)
+			}
+			resp := validator.StringResponse{}
+			for _, v := range attr.Validators {
+				v.ValidateString(t.Context(), validator.StringRequest{
+					Path:           path.Root("warehouse_id"),
+					PathExpression: path.MatchRoot("warehouse_id"),
+					Config:         tfsdk.Config{Schema: schemaResp.Schema, Raw: state.Raw},
+					ConfigValue:    tc.warehouse,
+				}, &resp)
+			}
+			if got := resp.Diagnostics.HasError(); got != tc.wantError {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tc.wantError, resp.Diagnostics)
+			}
+		})
+	}
 }

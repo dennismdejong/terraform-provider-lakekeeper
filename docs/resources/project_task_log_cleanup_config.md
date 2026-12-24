@@ -6,7 +6,7 @@ description: |-
   The lakekeeper_project_task_log_cleanup_config resource manages the task_log_cleanup task queue configuration of one project in Lakekeeper.
   The configuration is per project and shared by all instances of the task. Setting it replaces the stored configuration; unset attributes stay unset, so the project keeps inheriting the server defaults (a cleanup period of one day and a retention period of 90 days).
   Changing project_id replaces the resource and leaves the previous project's configuration untouched. Destroying this resource only removes it from Terraform state and does not reset or clear the configuration on the server.
-  A 404 from the server means the queue is not configured for the project, and removes the resource from Terraform state so a later apply can configure it again.
+  Reading the configuration returns 200 with unset fields when the project has no stored configuration, so the project inherits the server defaults. A 404 with error type QueueNotFound means the server does not register or enable the task_log_cleanup queue: the refresh fails and keeps the resource in state. A 404 of another type means the project is gone and removes the resource from Terraform state so a later apply can configure it again.
   Upstream API: Lakekeeper REST API docs https://docs.lakekeeper.io/docs/nightly/api/management/#tag/tasks/operation/set_project_task_queue_config_task_log_cleanup
 ---
 
@@ -18,7 +18,7 @@ The configuration is per project and shared by all instances of the task. Settin
 
 Changing `project_id` replaces the resource and leaves the previous project's configuration untouched. **Destroying this resource only removes it from Terraform state and does not reset or clear the configuration on the server.**
 
-A 404 from the server means the queue is not configured for the project, and removes the resource from Terraform state so a later apply can configure it again.
+Reading the configuration returns 200 with unset fields when the project has no stored configuration, so the project inherits the server defaults. A 404 with error type `QueueNotFound` means the server does not register or enable the `task_log_cleanup` queue: the refresh fails and keeps the resource in state. A 404 of another type means the project is gone and removes the resource from Terraform state so a later apply can configure it again.
 
 **Upstream API**: [Lakekeeper REST API docs](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/tasks/operation/set_project_task_queue_config_task_log_cleanup)
 

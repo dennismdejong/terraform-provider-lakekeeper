@@ -13,6 +13,8 @@ import (
 )
 
 func TestAccDataLakekeeperTask_basic(t *testing.T) {
+	requireServerQueue(t, api.QueueTabularPurge)
+
 	project := testutil.CreateProject(t)
 	warehouse := testutil.CreateWarehouse(t, project.ID, acctest.RandString(8))
 	namespace := acctest.RandString(8)
@@ -56,8 +58,10 @@ data "lakekeeper_task" "this" {
 					resource.TestCheckResourceAttr(resourceName, "project_id", project.ID),
 					resource.TestCheckResourceAttr(resourceName, "queue_name", api.QueueTabularPurge),
 					resource.TestCheckResourceAttrSet(resourceName, "status"),
+					resource.TestCheckResourceAttrSet(resourceName, "attempt"),
+					resource.TestCheckResourceAttrSet(resourceName, "scheduled_for"),
+					resource.TestCheckResourceAttrSet(resourceName, "created_at"),
 					resource.TestCheckResourceAttrSet(resourceName, "task_data"),
-					resource.TestCheckResourceAttrSet(resourceName, "attempts.#"),
 				),
 			},
 		},

@@ -66,7 +66,7 @@ The queue configuration is not part of the warehouse object and has its own endp
 
 Changing `+"`warehouse_id`"+` replaces the resource: it does not change the previous warehouse's queue configuration, which stays as it was. **Destroying this resource only removes it from Terraform state and does not reset or clear the configuration on the server.**
 
-A 404 from the server means the queue is not configured on the warehouse, and removes the resource from Terraform state so a later apply can configure the queue again.
+Reading the configuration returns 200 with `+"`max_seconds_since_last_heartbeat`"+` unset when the queue has no stored configuration on the warehouse, so the warehouse inherits the server default. A 404 with error type `+"`QueueNotFound`"+` means the server does not register or enable the `+"`%[2]s`"+` queue: the refresh fails and keeps the resource in state. A 404 of another type means the warehouse is gone and removes the resource from Terraform state so a later apply can configure it again.
 
 **Upstream API**: [Lakekeeper REST API docs](https://docs.lakekeeper.io/docs/nightly/api/management/#tag/tasks/operation/%s)`,
 			r.kind.typeName, r.kind.queueName, r.kind.upstreamOperation),
@@ -136,9 +136,11 @@ func (r *warehouseQueueConfigResource) Create(ctx context.Context, req resource.
 	})
 }
 
-// Read refreshes the queue configuration from Lakekeeper. A 404 means the
-// queue is not configured on the warehouse, so the resource is removed from
-// state and a later apply can configure it again.
+// Read refreshes the queue configuration from Lakekeeper. A 404 with error
+// type QueueNotFound means the server does not register or enable the queue,
+// which fails the refresh and keeps the resource in state. Any other 404 means
+// the parent warehouse is gone, so the resource is removed from state and a
+// later apply can configure the queue again.
 func (r *warehouseQueueConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	var state warehouseQueueConfigResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -154,7 +156,7 @@ func (r *warehouseQueueConfigResource) Read(ctx context.Context, req resource.Re
 
 	cfg, err := r.kind.get(ctx, r.client, warehouseID)
 	if err != nil {
-		if api.IsNotFound(err) {
+		if api.IsNotFound(err) && !api.IsQueueNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}

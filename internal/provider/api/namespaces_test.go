@@ -211,3 +211,59 @@ func TestListNamespacesEmptyParentLevel(t *testing.T) {
 		t.Fatalf("wanted non-empty error, got %v", err)
 	}
 }
+
+func TestDeleteNamespaceFlags(t *testing.T) {
+	warehouse := "22222222-2222-4222-8222-222222222222"
+	var method, path string
+	var query map[string][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, query = r.Method, r.URL.EscapedPath(), r.URL.Query()
+		if got := r.Header.Get("x-project-id"); got != "p1" {
+			t.Errorf("x-project-id = %q, want p1", got)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client, err := NewStaticTokenClient(context.Background(), server.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := client.DeleteNamespace(context.Background(), "p1", warehouse, []string{"a/b", "c"}, true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodDelete {
+		t.Errorf("method = %q, want DELETE", method)
+	}
+	if want := "/catalog/v1/" + warehouse + "/namespaces/a%2Fb%1Fc"; path != want {
+		t.Errorf("path = %q, want %q", path, want)
+	}
+	for _, key := range []string{"recursive", "force", "purge"} {
+		if got := query[key]; len(got) != 1 || got[0] != "true" {
+			t.Errorf("%s = %v, want [true]", key, got)
+		}
+	}
+
+	if err := client.DeleteNamespace(context.Background(), "p1", warehouse, []string{"a"}, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(query) != 0 {
+		t.Errorf("query = %v, want none when flags are false", query)
+	}
+}
+
+func TestDeleteNamespaceNotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"code":404,"message":"namespace not found","type":"NoSuchNamespaceException"}}`))
+	}))
+	defer server.Close()
+	client, err := NewStaticTokenClient(context.Background(), server.URL, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = client.DeleteNamespace(context.Background(), "p1", "w1", []string{"a"}, true, true, false)
+	if !IsNotFound(err) {
+		t.Errorf("DeleteNamespace error = %v, want IsNotFound", err)
+	}
+}

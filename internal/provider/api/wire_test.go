@@ -304,6 +304,9 @@ func TestWire(t *testing.T) {
 	step("SetNamespaceManagedAccess", func() (any, error) { return none(c.SetNamespaceManagedAccess(ctx, "n1", false)) })
 	step("LoadNamespace", func() (any, error) { return c.LoadNamespace(ctx, "p1", "w1", []string{"sales", "bronze"}) })
 	step("NamespaceExists", func() (any, error) { return c.NamespaceExists(ctx, "p1", "wh", "n1", []string{"sales", "bronze"}) })
+	step("DeleteNamespace", func() (any, error) {
+		return none(c.DeleteNamespace(ctx, "p1", "w1", []string{"sales", "bronze"}, true, true, true))
+	})
 
 	step("GetSoftDeletionConfig", func() (any, error) { return c.GetSoftDeletionConfig(ctx, "w1") })
 	step("SetSoftDeletionConfig", func() (any, error) {

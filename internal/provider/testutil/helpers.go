@@ -77,8 +77,16 @@ func CreateProject(t *testing.T) *api.Project {
 	return project
 }
 
-// CreateWarehouse is a test helper for creating a warehouse.
+// CreateWarehouse is a test helper for creating a warehouse with a hard
+// delete profile.
 func CreateWarehouse(t *testing.T, projectID, keyPrefix string) *api.Warehouse {
+	t.Helper()
+	return CreateWarehouseWithDeleteProfile(t, projectID, keyPrefix, &api.DeleteProfile{Type: api.DeleteProfileTypeHard})
+}
+
+// CreateWarehouseWithDeleteProfile is a test helper for creating a warehouse
+// with the given delete profile.
+func CreateWarehouseWithDeleteProfile(t *testing.T, projectID, keyPrefix string, deleteProfile *api.DeleteProfile) *api.Warehouse {
 	t.Helper()
 
 	warehouseID, err := TestLakekeeperClient.CreateWarehouse(t.Context(), projectID, api.CreateWarehouseRequest{
@@ -94,7 +102,7 @@ func CreateWarehouse(t *testing.T, projectID, keyPrefix string) *api.Warehouse {
 			AccessKeyID:     "testacc-access-key",
 			SecretAccessKey: "testacc-secret-key",
 		},
-		DeleteProfile: &api.DeleteProfile{Type: api.DeleteProfileTypeHard},
+		DeleteProfile: deleteProfile,
 	})
 	if err != nil {
 		t.Fatalf("could not create test warehouse: %v", err)
@@ -188,7 +196,10 @@ func CreateNamespace(t *testing.T, projectID string, warehouse *api.Warehouse, p
 	}
 
 	t.Cleanup(func() {
-		if err := cat.DropNamespace(context.Background(), catalog.ToIdentifier(path...)); err != nil {
+		// Drop recursively with force and purge so namespaces holding
+		// soft-deleted tabulars and their scheduled expiration tasks are
+		// cleaned up before the warehouse is deleted.
+		if err := TestLakekeeperClient.DeleteNamespace(context.Background(), projectID, warehouse.ID, path, true, true, true); err != nil && !api.IsNotFound(err) {
 			t.Errorf("could not cleanup test namespace: %v", err)
 		}
 	})

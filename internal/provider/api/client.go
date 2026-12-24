@@ -120,6 +120,19 @@ func IsNotFound(err error) bool {
 	return StatusCode(err) == http.StatusNotFound
 }
 
+// IsQueueNotFound reports whether err is a Lakekeeper API error whose error
+// model has type QueueNotFound. Lakekeeper uses that type when the server does
+// not register or enable a task queue (on a queue-config GET with status 404,
+// or on a set with status 400), as opposed to a 404 of another type for a
+// missing parent warehouse or project.
+func IsQueueNotFound(err error) bool {
+	apiErr, ok := errors.AsType[*lakekeeper.APIError](err)
+	if !ok {
+		return false
+	}
+	return apiErr.Model != nil && apiErr.Model.GetType() == "QueueNotFound"
+}
+
 // IsNotImplemented reports whether err is a Lakekeeper API error with HTTP
 // status 501.
 func IsNotImplemented(err error) bool {

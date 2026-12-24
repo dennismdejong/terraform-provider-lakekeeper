@@ -13,6 +13,8 @@ import (
 )
 
 func TestAccDataLakekeeperWarehouseTasks_basic(t *testing.T) {
+	requireServerQueue(t, api.QueueTabularPurge)
+
 	project := testutil.CreateProject(t)
 	warehouse := testutil.CreateWarehouse(t, project.ID, acctest.RandString(8))
 	namespace := acctest.RandString(8)

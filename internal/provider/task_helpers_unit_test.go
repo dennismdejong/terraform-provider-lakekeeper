@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/lakekeeper/terraform-provider-lakekeeper/internal/provider/api"
 )
@@ -137,5 +140,74 @@ func TestJSONObjectString(t *testing.T) {
 	}
 	if want := `{"a":1,"b":2}`; v.ValueString() != want {
 		t.Errorf("value = %q, want %q", v.ValueString(), want)
+	}
+}
+
+func TestTaskFilterParentTaskIDValidator(t *testing.T) {
+	attr, ok := taskFilterAttributes()["parent_task_id"].(schema.StringAttribute)
+	if !ok {
+		t.Fatal("parent_task_id is not a string attribute")
+	}
+	if len(attr.Validators) == 0 {
+		t.Fatal("parent_task_id has no validators")
+	}
+	for _, tc := range []struct {
+		name      string
+		value     string
+		wantError bool
+	}{
+		{"non-empty", "parent", false},
+		{"empty", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := validator.StringResponse{}
+			for _, v := range attr.Validators {
+				v.ValidateString(t.Context(), validator.StringRequest{
+					Path:        path.Root("parent_task_id"),
+					ConfigValue: types.StringValue(tc.value),
+				}, &resp)
+			}
+			if got := resp.Diagnostics.HasError(); got != tc.wantError {
+				t.Errorf("HasError() = %v, want %v (diagnostics: %v)", got, tc.wantError, resp.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestTaskProgressConversion(t *testing.T) {
+	if got := float32ToFloat64(0.1); got != 0.1 {
+		t.Errorf("float32ToFloat64(0.1) = %v, want 0.1", got)
+	}
+
+	const progress = float32(0.1)
+	const want = 0.1
+
+	attempt, diags := taskAttemptModelFromAPI(api.TaskAttempt{Progress: progress})
+	if diags.HasError() {
+		t.Fatalf("taskAttemptModelFromAPI diagnostics = %v", diags)
+	}
+	if got := attempt.Progress.ValueFloat64(); got != want {
+		t.Errorf("attempt progress = %v, want %v", got, want)
+	}
+
+	warehouse, diags := warehouseTaskModelFromAPI(t.Context(), api.WarehouseTask{Progress: progress})
+	if diags.HasError() {
+		t.Fatalf("warehouseTaskModelFromAPI diagnostics = %v", diags)
+	}
+	if got := warehouse.Progress.ValueFloat64(); got != want {
+		t.Errorf("warehouse task progress = %v, want %v", got, want)
+	}
+
+	project := projectTaskModelFromAPI(t.Context(), api.ProjectTask{Progress: progress})
+	if got := project.Progress.ValueFloat64(); got != want {
+		t.Errorf("project task progress = %v, want %v", got, want)
+	}
+
+	details, diags := taskDetailsModelFromAPI(t.Context(), &api.TaskDetails{Progress: progress})
+	if diags.HasError() {
+		t.Fatalf("taskDetailsModelFromAPI diagnostics = %v", diags)
+	}
+	if got := details.Progress.ValueFloat64(); got != want {
+		t.Errorf("task details progress = %v, want %v", got, want)
 	}
 }

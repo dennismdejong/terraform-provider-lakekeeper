@@ -40,11 +40,34 @@ func TestTaskLogCleanupConfigFromModel(t *testing.T) {
 	}
 }
 
-func TestProjectTaskLogCleanupConfigReadRemovesOn404(t *testing.T) {
-	t.Run("404 removes from state", func(t *testing.T) {
+func TestProjectTaskLogCleanupConfigRead404(t *testing.T) {
+	t.Run("QueueNotFound 404 keeps state and reports error", func(t *testing.T) {
 		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"queue not configured","type":"QueueNotFound"}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"queue not registered","type":"QueueNotFound"}}`))
+		})
+		r, state := projectTaskLogCleanupConfigResourceAndState(t, client)
+		resp := resource.ReadResponse{State: state}
+		r.Read(t.Context(), resource.ReadRequest{State: state}, &resp)
+		if !resp.Diagnostics.HasError() {
+			t.Fatal("Read succeeded although the server does not run the queue")
+		}
+		if resp.State.Raw.IsNull() {
+			t.Fatal("Read dropped the resource from state on QueueNotFound")
+		}
+		var got projectTaskLogCleanupConfigResourceModel
+		if diags := resp.State.Get(t.Context(), &got); diags.HasError() {
+			t.Fatalf("state get diagnostics = %v", diags)
+		}
+		if got.ID.ValueString() != "p1" || got.ProjectID.ValueString() != "p1" {
+			t.Errorf("state = %+v, want the previous state", got)
+		}
+	})
+
+	t.Run("project missing 404 removes from state", func(t *testing.T) {
+		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"project not found","type":"ProjectNotFound"}}`))
 		})
 		r, state := projectTaskLogCleanupConfigResourceAndState(t, client)
 		resp := resource.ReadResponse{State: state}
@@ -53,7 +76,7 @@ func TestProjectTaskLogCleanupConfigReadRemovesOn404(t *testing.T) {
 			t.Fatalf("Read diagnostics = %v", resp.Diagnostics)
 		}
 		if !resp.State.Raw.IsNull() {
-			t.Error("Read kept a resource the server reports as not configured")
+			t.Error("Read kept a resource whose parent project is gone")
 		}
 	})
 
@@ -78,6 +101,26 @@ func TestProjectTaskLogCleanupConfigReadRemovesOn404(t *testing.T) {
 			got.MaxSecondsSinceLastHeartbeat.ValueInt64() != 60 ||
 			got.CleanupPeriod.ValueString() != "P1D" || got.RetentionPeriod.ValueString() != "P90D" {
 			t.Errorf("state = %+v", got)
+		}
+	})
+
+	t.Run("200 with no stored config keeps fields unset", func(t *testing.T) {
+		client := listTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"queue-config":{}}`))
+		})
+		r, state := projectTaskLogCleanupConfigResourceAndState(t, client)
+		resp := resource.ReadResponse{State: state}
+		r.Read(t.Context(), resource.ReadRequest{State: state}, &resp)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("Read diagnostics = %v", resp.Diagnostics)
+		}
+		var got projectTaskLogCleanupConfigResourceModel
+		if diags := resp.State.Get(t.Context(), &got); diags.HasError() {
+			t.Fatalf("state get diagnostics = %v", diags)
+		}
+		if got.ID.ValueString() != "p1" || !got.MaxSecondsSinceLastHeartbeat.IsNull() ||
+			!got.CleanupPeriod.IsNull() || !got.RetentionPeriod.IsNull() {
+			t.Errorf("state = %+v, want id p1 and unset config fields", got)
 		}
 	})
 }

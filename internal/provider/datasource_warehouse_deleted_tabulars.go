@@ -171,6 +171,8 @@ func deletedTabularModelFromAPI(ctx context.Context, tabular api.DeletedTabular)
 		CreatedAt:      types.StringValue(tabular.CreatedAt),
 		DeletedAt:      types.StringValue(tabular.DeletedAt),
 		ExpirationDate: types.StringValue(tabular.ExpirationDate),
-		PurgePending:   types.BoolValue(true),
+		// Lakekeeper only lists soft-deleted tabulars that have an expiration
+		// (purge) task scheduled.
+		PurgePending: types.BoolValue(true),
 	}, diags
 }

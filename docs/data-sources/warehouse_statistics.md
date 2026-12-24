@@ -34,7 +34,7 @@ data "lakekeeper_warehouse_statistics" "example" {
 
 ### Read-Only
 
-- `stats` (Attributes List) Usage statistics entries of the warehouse, oldest first. (see [below for nested schema](#nestedatt--stats))
+- `stats` (Attributes List) Usage statistics entries of the warehouse, newest first. (see [below for nested schema](#nestedatt--stats))
 - `warehouse_ident` (String) Warehouse identifier returned by the server.
 
 <a id="nestedatt--stats"></a>
