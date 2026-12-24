@@ -23,7 +23,7 @@ There are two kinds of test. Pick by what you need to prove:
 | Needs | only Go | the local stack (`make testacc-up`) |
 | Run by | `make test`, and also `make testacc` | `make testacc` only |
 | File name | `<subject>_unit_test.go` in `internal/provider`; `<subject>_test.go` in `warehouse/` and `api/` | `resource_<name>_test.go` or `datasource_<name>_test.go` |
-| Copy from | [`assignment_unit_test.go`](../internal/provider/assignment_unit_test.go), [`warehouse/refresh_test.go`](../internal/provider/warehouse/refresh_test.go) | [`resource_role_test.go`](../internal/provider/resource_role_test.go), [`datasource_project_test.go`](../internal/provider/datasource_project_test.go) |
+| Copy from | [`assignment_unit_test.go`](../internal/provider/assignment_unit_test.go), [`resource_role_unit_test.go`](../internal/provider/resource_role_unit_test.go), [`warehouse/refresh_test.go`](../internal/provider/warehouse/refresh_test.go) | [`resource_role_test.go`](../internal/provider/resource_role_test.go), [`datasource_project_test.go`](../internal/provider/datasource_project_test.go) |
 
 Any change to a resource's or data source's behaviour needs an acceptance test. Add unit tests for logic you can check without a server: they are faster and cover error paths a real server rarely produces.
 
@@ -66,7 +66,12 @@ Below, `<name>` is the resource type name without the `lakekeeper_` prefix, for 
 
    A scope adapter itself is tested against an `httptest` server instead, because its job is the HTTP request: copy `testAdapterServer` from [`assignment_adapter_project_unit_test.go`](../internal/provider/assignment_adapter_project_unit_test.go).
 
-6. **Run just your test.** Unit tests need nothing else:
+6. **Drive a resource or data source's logic against `httptest`.** When what you need to prove is a request, a header, an error diagnostic or the state shape, call the resource or data source methods with a real `tfsdk` plan or state and an `httptest` server instead of a live Lakekeeper.
+   - `newRoleTestClient` and `roleTestRequest` in [`resource_role_unit_test.go`](../internal/provider/resource_role_unit_test.go) build an `*api.Client` against an `httptest` server and record each request's method, path, `x-project-id` header and body. `roleMemberTestSchema`, `roleMemberTestPlan` and `roleMemberTestState` in [`resource_role_member_unit_test.go`](../internal/provider/resource_role_member_unit_test.go) build the schema and plans/states for a resource test.
+   - `listTestClient` in [`datasource_list_unit_test.go`](../internal/provider/datasource_list_unit_test.go) is the shared recorder behind `roleMembersTestClient` and `roleMemberOfTestClient` in [`datasource_role_members_unit_test.go`](../internal/provider/datasource_role_members_unit_test.go) and [`datasource_role_member_of_unit_test.go`](../internal/provider/datasource_role_member_of_unit_test.go).
+   - Test pure helpers directly, without a server: `parseRoleMemberID`, `validateRoleMemberID` and `collectPages` in [`role_membership_helpers.go`](../internal/provider/role_membership_helpers.go) are covered in [`role_membership_helpers_unit_test.go`](../internal/provider/role_membership_helpers_unit_test.go); only `roleGone` there needs an `httptest` server.
+
+7. **Run just your test.** Unit tests need nothing else:
 
    ```sh
    RUN=TestWarehouseAssignmentLifecycle make test
@@ -92,6 +97,7 @@ Below, `<name>` is the resource type name without the `lakekeeper_` prefix, for 
 - **`make testacc` also runs every unit test.** Untagged files compile under any tag. A unit test failure therefore also fails the acceptance run.
 - **An import step without `ImportStateVerify` checks nothing.** `ImportState: true` alone only checks that import succeeds. Keep `ImportStateVerify: true`, and add to `ImportStateVerifyIgnore` only attributes the server truly never returns.
 - **The memory adapter is not Lakekeeper.** It checks the module's logic, not that a request is accepted by a real server. A new assignment resource still needs an acceptance test.
+- **Transitive role-membership acceptance tests only prove the 501 diagnostic on the local stack.** Its OpenFGA authorizer does not support transitive role membership (that needs catalog-managed role assignments), so `TestAccDataLakekeeperRoleMembers_basic` and `TestAccDataLakekeeperRoleMemberOf_basic` in [`datasource_role_members_test.go`](../internal/provider/datasource_role_members_test.go) and [`datasource_role_member_of_test.go`](../internal/provider/datasource_role_member_of_test.go) probe the transitive endpoint first: on a 501 they assert the documented `transitive = false` diagnostic, and only on a supporting authorizer do they assert the transitive results. CI runs the local stack, so the transitive success path is covered by the `httptest` unit tests in [`datasource_role_members_unit_test.go`](../internal/provider/datasource_role_members_unit_test.go) and [`datasource_role_member_of_unit_test.go`](../internal/provider/datasource_role_member_of_unit_test.go).
 
 ## Before you open the PR
 
