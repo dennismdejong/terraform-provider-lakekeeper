@@ -3,14 +3,14 @@
   "diagram_type": "class",
   "meta": {
     "title": "Domain model: what the provider manages",
-    "output": ".archify/class-domain-model-20261209-120501/domain-model.html",
+    "output": ".archify/class-domain-model-20261224-084829/domain-model.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "git@github.com:lakekeeper/terraform-provider-lakekeeper.git",
       "provider": "github",
       "link_mode": "local-only",
-      "revision": "884dd6255f6ee4178a166c3ef0a852938ab85b9e"
+      "revision": "f5765b4f0ed9ad7e0372d17d54324b01e302dd74"
     }
   },
   "layout": {
@@ -146,12 +146,6 @@
           "line": 103,
           "end_line": 120,
           "label": "ident, provider_id and source_id attributes"
-        },
-        {
-          "path": "internal/provider/api/management.go",
-          "line": 179,
-          "end_line": 187,
-          "label": "api.RoleMetadata"
         }
       ]
     },
@@ -312,8 +306,8 @@
       "label": "Role membership",
       "kind": "record",
       "sublabel": "A direct member edge from a user or role to a role",
-      "row": 3,
-      "col": 3.5,
+      "row": 2,
+      "col": 1,
       "attributes": [
         {
           "name": "member",
@@ -490,23 +484,7 @@
       "id": "project_is_scope",
       "from": "project",
       "to": "scope",
-      "kind": "realization",
-      "fromSide": "bottom",
-      "toSide": "left",
-      "via": [
-        [
-          490.5,
-          320
-        ],
-        [
-          790,
-          320
-        ],
-        [
-          790,
-          423
-        ]
-      ]
+      "kind": "realization"
     },
     {
       "id": "warehouse_is_scope",
@@ -520,27 +498,7 @@
       "id": "role_is_scope",
       "from": "role",
       "to": "scope",
-      "kind": "realization",
-      "fromSide": "bottom",
-      "toSide": "bottom",
-      "via": [
-        [
-          146.5,
-          350
-        ],
-        [
-          770,
-          350
-        ],
-        [
-          770,
-          494
-        ],
-        [
-          982,
-          494
-        ]
-      ]
+      "kind": "realization"
     },
     {
       "id": "namespace_is_scope",
@@ -564,9 +522,7 @@
       "from": "assignment",
       "to": "scope",
       "kind": "association",
-      "label": "at",
-      "fromSide": "right",
-      "toSide": "right"
+      "label": "at"
     },
     {
       "id": "assignment_grant_types",
