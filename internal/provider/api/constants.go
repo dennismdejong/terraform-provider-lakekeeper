@@ -126,3 +126,35 @@ const (
 	RemoteSigningURLStylePath        = "path"
 	RemoteSigningURLStyleVirtualHost = "virtual_host"
 )
+
+// Task statuses.
+const (
+	TaskStatusRunning   = "RUNNING"
+	TaskStatusScheduled = "SCHEDULED"
+	TaskStatusStopping  = "STOPPING"
+	TaskStatusCancelled = "CANCELLED"
+	TaskStatusSuccess   = "SUCCESS"
+	TaskStatusFailed    = "FAILED"
+)
+
+// Tabular types.
+const (
+	TabularTypeTable        = "table"
+	TabularTypeView         = "view"
+	TabularTypeGenericTable = "generic-table"
+)
+
+// Task entity types (entity filters and task entities).
+const (
+	TaskEntityTypeTable        = TabularTypeTable
+	TaskEntityTypeView         = TabularTypeView
+	TaskEntityTypeGenericTable = TabularTypeGenericTable
+	TaskEntityTypeWarehouse    = "warehouse"
+)
+
+// Task queue names, as listed in server info.
+const (
+	QueueSoftDeletion   = "soft_deletion"
+	QueueTabularPurge   = "tabular_purge"
+	QueueTaskLogCleanup = "task_log_cleanup"
+)

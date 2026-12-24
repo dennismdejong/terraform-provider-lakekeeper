@@ -380,3 +380,39 @@
   {"checks":[{"operation":{"namespace":{"action":{"action":"get_metadata"},"namespace":["sales","bronze"],"namespace-id":"n1","warehouse-id":"w1"}}}],"error-on-not-found":true}
 < bool true
 
+## GetSoftDeletionConfig
+> GET /management/v1/warehouse/w1/task-queue/soft_deletion/config
+< *api.WarehouseQueueConfig {"MaxSecondsSinceLastHeartbeat":60}
+
+## SetSoftDeletionConfig
+> POST /management/v1/warehouse/w1/task-queue/soft_deletion/config
+  {"max-seconds-since-last-heartbeat":60,"queue-config":{}}
+
+## SetSoftDeletionConfig minimal
+> POST /management/v1/warehouse/w1/task-queue/soft_deletion/config
+  {"queue-config":{}}
+
+## GetTabularPurgeConfig
+> GET /management/v1/warehouse/w1/task-queue/tabular_purge/config
+< *api.WarehouseQueueConfig {"MaxSecondsSinceLastHeartbeat":60}
+
+## SetTabularPurgeConfig
+> POST /management/v1/warehouse/w1/task-queue/tabular_purge/config
+  {"max-seconds-since-last-heartbeat":60,"queue-config":{}}
+
+## SetTabularPurgeConfig minimal
+> POST /management/v1/warehouse/w1/task-queue/tabular_purge/config
+  {"queue-config":{}}
+
+## GetTaskLogCleanupConfig
+> GET /management/v1/project/task-queue/task_log_cleanup/config [x-project-id: p1]
+< *api.TaskLogCleanupConfig {"MaxSecondsSinceLastHeartbeat":60,"CleanupPeriod":"P1D","RetentionPeriod":"P90D"}
+
+## SetTaskLogCleanupConfig
+> POST /management/v1/project/task-queue/task_log_cleanup/config [x-project-id: p1]
+  {"max-seconds-since-last-heartbeat":60,"queue-config":{"cleanup-period":"P1D","retention-period":"P90D"}}
+
+## SetTaskLogCleanupConfig minimal
+> POST /management/v1/project/task-queue/task_log_cleanup/config [x-project-id: p1]
+  {"queue-config":{}}
+
